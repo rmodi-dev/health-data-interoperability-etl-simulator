@@ -1,0 +1,29 @@
+# --- Secrets & local config (placeholders live in .env.example only) ---
+.env
+.env.*
+!.env.example
+
+# --- Python tooling ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# --- Local-only infrastructure artifacts ---
+infra/seed/*
+!infra/seed/user-data.example.yaml
+!infra/seed/meta-data.example.yaml
+infra/logs/
+
+# --- Data & runtime artifacts ---
+backups/
+pgdata/
+
+# --- Private notes (never committed) ---
+docs/portfolio.md

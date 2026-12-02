@@ -1,0 +1,87 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+# Least privilege by default; only the tag-release job escalates to write.
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.13.10"
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format check
+        run: uv run ruff format --check .
+
+      - name: Type check
+        run: uv run pyright
+
+      # Postgres is started as a STEP (not a services: container) so a random,
+      # single-run password can be generated at runtime and masked — nothing
+      # hardcoded, nothing stored as a secret, works on fork pull requests.
+      - name: Start PostgreSQL (ephemeral, random credential)
+        run: |
+          set -euo pipefail
+          PG_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::${PG_PASSWORD}"
+          echo "POSTGRES_PASSWORD=${PG_PASSWORD}" >> "$GITHUB_ENV"
+          docker run -d --name ci-postgres \
+            -e POSTGRES_DB=hios \
+            -e POSTGRES_USER=hios \
+            -e POSTGRES_PASSWORD="${PG_PASSWORD}" \
+            -e TZ=UTC \
+            -p 127.0.0.1:5432:5432 \
+            postgres:17-alpine
+          for i in $(seq 1 30); do
+            if docker exec ci-postgres pg_isready -U hios -d hios >/dev/null 2>&1; then
+              echo "postgres ready after ${i} attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "postgres did not become ready" >&2
+          docker logs ci-postgres >&2
+          exit 1
+
+      - name: Test
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: hios
+          POSTGRES_USER: hios
+        run: uv run pytest -q
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

@@ -1,0 +1,87 @@
+[project]
+name = "health-data-interoperability-etl-simulator"
+dynamic = ["version"]
+description = "Synthetic lab-results interoperability and ETL simulator: HL7 v2 over MLLP to a curated, quality-gated PostgreSQL store with a FHIR R4B read facade."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Robert Modi" }]
+keywords = ["hl7", "fhir", "interoperability", "etl", "data-quality", "synthetic-data"]
+classifiers = [
+  "Private :: Do Not Upload",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
+dependencies = [
+  "fastapi>=0.165.0,<0.166",
+  "uvicorn[standard]>=0.54.0,<0.55",
+  "sqlalchemy>=2.0.58,<2.1",
+  "alembic>=1.20.1,<1.21",
+  "psycopg[binary]>=3.3.9,<3.4",
+  "pydantic>=2.14.4,<3",
+  "pydantic-settings>=2.16.3,<3",
+]
+
+[project.urls]
+Repository = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator"
+Issues = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/issues"
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2.0,<10",
+  "pytest-cov>=7.1.0,<8",
+  "httpx2>=0.1.0",
+  "ruff>=0.17.6,<0.18",
+  "pyright>=1.1.414,<1.2",
+  "pre-commit>=4.6,<5",
+]
+
+[build-system]
+requires = ["hatchling>=1.33.0,<1.34"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/hios/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hios"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/hios", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM", "RET"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+reportMissingTypeStubs = false
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+  "integration: requires a running PostgreSQL instance",
+  "slow: noticeably slower than unit tests",
+]
+
+[tool.coverage.run]
+source = ["hios"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
