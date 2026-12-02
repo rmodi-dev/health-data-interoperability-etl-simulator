@@ -10,6 +10,10 @@ them as extensionless LF/UTF-8 (no BOM) files at the root of a small FAT-formatt
 VHDX labelled CIDATA. cloud-init's NoCloud datasource accepts a labelled vfat or
 iso9660 filesystem with user-data and meta-data at its root.
 
+SSH: the guest account is hios, but SSH authenticates by key - your local username
+and key filename do not need to match. Any existing ed25519 key in %USERPROFILE%\.ssh
+is reused; a new one is generated only with -GenerateSshKey when none exists.
+
 The build fails if any __TOKEN__ remains, so an unreachable (keyless) VM can never
 be provisioned by accident. Secrets are prompted hidden and are never written to
 the repository - only into the seed VHDX, which is gitignored by location.
@@ -24,13 +28,15 @@ VM name, so use a new VM name (or edit meta-data) to force a fresh first boot.
 .EXAMPLE
 .\build-seed.ps1 -DryRun
 .EXAMPLE
-.\build-seed.ps1 -GenerateSshKey -Force
+.\build-seed.ps1 -GenerateSshKey
+.EXAMPLE
+.\build-seed.ps1 -SshPublicKeyPath "$env:USERPROFILE\.ssh\work_ed25519.pub" -Force
 #>
 [CmdletBinding()]
 param(
     [string]$VMName = '',
     [string]$SeedDir = (Join-Path $PSScriptRoot 'seed'),
-    [string]$SshPublicKeyPath = (Join-Path $env:USERPROFILE '.ssh\hios_ed25519.pub'),
+    [string]$SshPublicKeyPath = '',
     [string]$VhdDir = '',
     [string]$OutputVhdx = '',
     [string]$Timezone = 'Africa/Kampala',
@@ -69,6 +75,32 @@ function Read-Hidden {
     return [System.Net.NetworkCredential]::new('', $sec).Password
 }
 
+function Read-PublicKey {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { Fail "SSH public key not found: $Path" }
+    $text = ([System.IO.File]::ReadAllText($Path)).Trim()
+    if ($text.Contains("`n")) { Fail "Public key file must contain exactly one key line: $Path" }
+    if ($text -match 'PRIVATE KEY') { Fail "That file looks like a PRIVATE key. Refusing to embed it: $Path" }
+    if ($text -notmatch '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\s+[A-Za-z0-9+/=]+') {
+        Fail "Expected an ed25519 public key in $Path (ssh-ed25519 AAAA...). The fleet standard is ed25519."
+    }
+    return $text
+}
+
+function Get-Ed25519PublicKeys {
+    param([string]$Dir)
+    $found = @()
+    if (-not (Test-Path -LiteralPath $Dir)) { return $found }
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -Filter '*.pub' -File -ErrorAction SilentlyContinue)) {
+        $text = ([System.IO.File]::ReadAllText($f.FullName)).Trim()
+        if ($text.Contains("`n")) { continue }
+        if ($text -match '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\s+[A-Za-z0-9+/=]+') {
+            $found += [pscustomobject]@{ Path = $f.FullName; Key = $text }
+        }
+    }
+    return $found
+}
+
 $logDir = Join-Path $PSScriptRoot 'logs'
 if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 $logPath = Join-Path $logDir ('build-seed-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -93,22 +125,48 @@ try {
     Write-Note "Timezone  : $Timezone"
     Write-Note "Output    : $OutputVhdx ($SeedSizeMB MB, fixed)"
 
-    Write-Step '2/6 SSH key (ed25519)'
-    $keyPath = $SshPublicKeyPath -replace '\.pub$', ''
-    if ($GenerateSshKey -and -not (Test-Path -LiteralPath $SshPublicKeyPath)) {
-        if (Test-Path -LiteralPath $keyPath) { Fail "Private key already exists: $keyPath (refusing to overwrite)." }
-        Write-Note 'Running ssh-keygen; it will ask for a passphrase (Enter twice for none).'
-        & ssh-keygen -t ed25519 -f "$keyPath" -C "hios@$VMName"
-        if ($LASTEXITCODE -ne 0) { Fail 'ssh-keygen failed.' }
+    Write-Step '2/6 SSH key (ed25519, reuse any existing key)'
+    $sshDir = Join-Path $env:USERPROFILE '.ssh'
+    if ([string]::IsNullOrWhiteSpace($SshPublicKeyPath)) {
+        $keys = @(Get-Ed25519PublicKeys -Dir $sshDir)
+        if ($keys.Count -gt 0 -and $GenerateSshKey) {
+            Write-Note 'An ed25519 key already exists; -GenerateSshKey ignored.'
+        }
+        if ($keys.Count -eq 0 -and $GenerateSshKey) {
+            $newKeyPath = Join-Path $sshDir 'id_ed25519'
+            if (Test-Path -LiteralPath $newKeyPath) { Fail "Private key already exists: $newKeyPath (refusing to overwrite)." }
+            if (-not (Test-Path -LiteralPath $sshDir)) { New-Item -ItemType Directory -Path $sshDir -Force | Out-Null }
+            Write-Note 'No ed25519 key found; generating .ssh\id_ed25519 (ssh-keygen asks for a passphrase).'
+            & ssh-keygen -t ed25519 -f "$newKeyPath"
+            if ($LASTEXITCODE -ne 0) { Fail 'ssh-keygen failed.' }
+            $keys = @(Get-Ed25519PublicKeys -Dir $sshDir)
+        }
+        if ($keys.Count -eq 0) {
+            Fail "No ed25519 public key found in $sshDir. Re-run with -GenerateSshKey, or pass -SshPublicKeyPath <file.pub>."
+        }
+        if ($keys.Count -eq 1) {
+            $chosen = $keys[0]
+            Write-Note 'Reusing the existing ed25519 key.'
+        } elseif ($DryRun) {
+            $chosen = $keys[0]
+            Write-Note ("Several ed25519 keys found; dry run uses the first: {0}" -f $chosen.Path)
+        } else {
+            Write-Host 'ed25519 public keys found:' -ForegroundColor Yellow
+            for ($i = 0; $i -lt $keys.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $keys[$i].Path) }
+            $pick = Read-Host 'Choose a key number (Enter = 1)'
+            if (-not [string]::IsNullOrWhiteSpace($pick) -and $pick -notmatch '^\d+$') { Fail 'Key selection must be a number.' }
+            $idx = if ([string]::IsNullOrWhiteSpace($pick)) { 1 } else { [int]$pick }
+            if ($idx -lt 1 -or $idx -gt $keys.Count) { Fail 'Invalid key selection.' }
+            $chosen = $keys[$idx - 1]
+        }
+        $SshPublicKeyPath = $chosen.Path
+        $pub = $chosen.Key
+    } else {
+        $pub = Read-PublicKey -Path $SshPublicKeyPath
     }
-    if (-not (Test-Path -LiteralPath $SshPublicKeyPath)) {
-        Fail "SSH public key not found: $SshPublicKeyPath (re-run with -GenerateSshKey)."
-    }
-    $pub = ([System.IO.File]::ReadAllText($SshPublicKeyPath)).Trim()
-    if ($pub.Contains("`n")) { Fail 'Public key file must contain exactly one key line.' }
-    if ($pub -match 'PRIVATE KEY') { Fail 'That file looks like a PRIVATE key. Refusing to embed it.' }
-    if ($pub -notmatch '^ssh-ed25519\s+[A-Za-z0-9+/=]+') { Fail 'Expected an ed25519 public key (ssh-ed25519 AAAA...).' }
-    Write-Note 'Key type: ssh-ed25519 (value not printed)'
+    Write-Note "Key file  : $SshPublicKeyPath"
+    Write-Note 'Key type  : ed25519 (value not printed)'
+    Write-Note 'Guest account is hios; your local username and key filename need not match.'
 
     Write-Step '3/6 Read and normalise templates'
     $ud = [System.IO.File]::ReadAllText($udPath)

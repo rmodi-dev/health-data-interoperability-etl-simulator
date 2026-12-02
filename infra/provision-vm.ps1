@@ -280,7 +280,7 @@ try {
         }
         if ($ips.Count -gt 0) {
             Write-Host ("`nGuest IPv4 (via KVP): {0}" -f ($ips -join ', ')) -ForegroundColor Green
-            Write-Note "Try: ssh -i $env:USERPROFILE\.ssh\hios_ed25519 hios@$($ips[0])"
+            Write-Note "Try: ssh hios@$($ips[0])   (add -i <key-path> if you chose a non-default key)"
         } else {
             Write-Warning 'No guest IPv4 reported yet. See infra/README.md ("Finding the VM").'
         }

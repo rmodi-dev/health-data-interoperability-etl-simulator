@@ -22,11 +22,19 @@ def test_seed_templates_carry_required_tokens() -> None:
     assert "\t" not in user_data
 
 
-def test_build_seed_uses_ed25519_key() -> None:
+def test_build_seed_accepts_ed25519_keys() -> None:
     script = (INFRA / "build-seed.ps1").read_text(encoding="utf-8")
-    assert "hios_ed25519.pub" in script
     assert "ssh-keygen -t ed25519" in script
+    assert "ssh-ed25519" in script
     assert "CIDATA" in script
+
+
+def test_build_seed_reuses_any_existing_key() -> None:
+    """No project-specific key is required: SSH authenticates by key, not by name."""
+    script = (INFRA / "build-seed.ps1").read_text(encoding="utf-8")
+    assert "Get-Ed25519PublicKeys" in script
+    assert ".ssh" in script
+    assert "id_ed25519" in script
 
 
 def test_provision_prompts_for_image_and_reuses_switch() -> None:
