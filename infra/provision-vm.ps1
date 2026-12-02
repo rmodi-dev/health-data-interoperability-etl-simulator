@@ -1,0 +1,293 @@
+#Requires -RunAsAdministrator
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+Provisions a hios lab Hyper-V VM (Generation 2, static RAM, OS + swap + seed disks).
+
+.DESCRIPTION
+Idempotent: existing disks and VMs are reused, never overwritten. Every mutation is
+guarded and logged to infra/logs. The cloud-image path is prompted, the VM name is
+the next free hios-u2604-aNN, and an external vSwitch with a default route is reused
+(or created if none qualifies).
+
+Disk layout: the OS disk is DYNAMIC (space-efficient on a laptop SSD) resized to
+64 GB; the guest grows the filesystem via cloud-init growpart. The swap disk is
+FIXED 4 GB so the guest can discover it by exact byte size. The seed is the small
+FAT VHDX labelled CIDATA built by build-seed.ps1.
+
+.NOTES
+Clearing the NTFS sparse flag does not convert a dynamic VHDX to fixed; it only
+prevents sparse-allocation issues. NTFS compression on the target folder is
+unsupported for VHDX and is removed if detected.
+
+.EXAMPLE
+.\provision-vm.ps1 -DryRun
+.EXAMPLE
+.\provision-vm.ps1 -VMName hios-u2604-a01 -SwitchName 'RM-VS001'
+#>
+[CmdletBinding()]
+param(
+    [string]$VMName = '',
+    [string]$SourceVhdx = '',
+    [string]$VhdDir = '',
+    [string]$VMPath = '',
+    [string]$SeedVhdx = '',
+    [string]$SwitchName = '',
+    [int]$MemoryGB = 8,
+    [int]$CpuCount = 4,
+    [int]$OsDiskGB = 64,
+    [int]$SwapDiskGB = 4,
+    [int]$IpWaitSeconds = 180,
+    [string]$NewSwitchName = 'hios-external',
+    [switch]$Yes,
+    [switch]$NoStart,
+    [switch]$DryRun
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Write-Step { param([string]$m) Write-Host "`n== $m ==" -ForegroundColor Cyan }
+function Write-Note { param([string]$m) Write-Host "   $m" -ForegroundColor Gray }
+function Fail       { param([string]$m) throw "PROVISION FAILED: $m" }
+
+function Get-NextVmName {
+    param([string]$Prefix = 'hios-u2604-')
+    $existing = @(Get-VM -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    foreach ($code in 97..122) {
+        $letter = [char]$code
+        foreach ($n in 1..99) {
+            $candidate = '{0}{1}{2:d2}' -f $Prefix, $letter, $n
+            if ($existing -notcontains $candidate) { return $candidate }
+        }
+    }
+    Fail 'No free VM name in the hios-u2604-a01..z99 range.'
+}
+
+function Test-SwitchHasRoute {
+    param($Switch)
+    $alias = 'vEthernet ({0})' -f $Switch.Name
+    $adapter = Get-NetAdapter -Name $alias -ErrorAction SilentlyContinue
+    if ($adapter -and $adapter.Status -eq 'Up') {
+        $cfg = Get-NetIPConfiguration -InterfaceAlias $alias -ErrorAction SilentlyContinue
+        if ($cfg -and $cfg.IPv4DefaultGateway) { return $true }
+    }
+    $phys = @(Get-NetAdapter -ErrorAction SilentlyContinue |
+        Where-Object { $_.InterfaceDescription -eq $Switch.NetAdapterInterfaceDescription -and $_.Status -eq 'Up' })
+    foreach ($p in $phys) {
+        $cfg = Get-NetIPConfiguration -InterfaceAlias $p.Name -ErrorAction SilentlyContinue
+        if ($cfg -and $cfg.IPv4DefaultGateway) { return $true }
+    }
+    return $false
+}
+
+$logDir = Join-Path $PSScriptRoot 'logs'
+if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+$logPath = Join-Path $logDir ('provision-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+try { Start-Transcript -Path $logPath | Out-Null } catch { Write-Warning "Transcript not started: $_" }
+
+try {
+    Write-Step '1/8 Preflight'
+    if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) { Fail 'Hyper-V PowerShell module not available.' }
+    $vmHost = Get-VMHost
+    if ([string]::IsNullOrWhiteSpace($VhdDir)) { $VhdDir = $vmHost.VirtualHardDiskPath }
+    if ([string]::IsNullOrWhiteSpace($VMPath)) { $VMPath = $vmHost.VirtualMachinePath }
+    if ([string]::IsNullOrWhiteSpace($VMName)) { $VMName = Get-NextVmName }
+    if ($VMName -notmatch '^hios-u2604-[a-z][0-9]{2}$') { Fail "VMName '$VMName' does not match hios-u2604-a01 style." }
+    if ([string]::IsNullOrWhiteSpace($SeedVhdx)) { $SeedVhdx = Join-Path $VhdDir ($VMName + '-seed.vhdx') }
+    $OsVhdx   = Join-Path $VhdDir ($VMName + '.vhdx')
+    $SwapVhdx = Join-Path $VhdDir ($VMName + '-swap.vhdx')
+
+    while ([string]::IsNullOrWhiteSpace($SourceVhdx) -or -not (Test-Path -LiteralPath $SourceVhdx)) {
+        if (-not [string]::IsNullOrWhiteSpace($SourceVhdx)) { Write-Warning "Not found: $SourceVhdx" }
+        $SourceVhdx = (Read-Host 'Path to the Ubuntu cloud-image VHDX (e.g. D:\images\ubuntu-26.04-server-cloudimg-amd64.vhdx)').Trim('"')
+    }
+    $srcInfo = Get-VHD -Path $SourceVhdx
+    Write-Note ("VM name   : {0}" -f $VMName)
+    Write-Note ("Source    : {0} ({1}, {2:N1} GB virtual)" -f $SourceVhdx, $srcInfo.VhdType, ($srcInfo.Size / 1GB))
+
+    $seedStatus = 'NOT BUILT (run build-seed.ps1 first)'
+    if (Test-Path -LiteralPath $SeedVhdx) {
+        if ((Get-Item -LiteralPath $SeedVhdx).Length -le 0) { Fail 'Seed VHDX exists but is empty.' }
+        $seedStatus = 'present'
+    } elseif (-not $DryRun) {
+        Fail "Seed VHDX not found: $SeedVhdx (run build-seed.ps1 first)."
+    } else {
+        Write-Warning "Seed VHDX not built yet: $SeedVhdx - normal for a dry run."
+    }
+    Write-Note "Seed disk : $SeedVhdx ($seedStatus)"
+
+    Write-Step '2/8 Network switch'
+    $sw = $null
+    if (-not [string]::IsNullOrWhiteSpace($SwitchName)) {
+        $sw = Get-VMSwitch -Name $SwitchName -ErrorAction SilentlyContinue
+        if (-not $sw) {
+            Get-VMSwitch | Format-Table Name, SwitchType, NetAdapterInterfaceDescription -AutoSize | Out-Host
+            Fail "Virtual switch '$SwitchName' not found."
+        }
+        if ($sw.SwitchType -ne 'External') { Write-Warning "Switch '$($sw.Name)' is $($sw.SwitchType), not External." }
+        Write-Note ("Switch (explicit): {0} ({1})" -f $sw.Name, $sw.SwitchType)
+    } else {
+        $candidates = @(Get-VMSwitch | Where-Object { $_.SwitchType -eq 'External' } | Where-Object { Test-SwitchHasRoute $_ })
+        if ($candidates.Count -eq 1) {
+            $sw = $candidates[0]
+            Write-Note ("Switch (reused): {0}" -f $sw.Name)
+        } elseif ($candidates.Count -gt 1) {
+            Write-Host 'External switches with a default route:' -ForegroundColor Yellow
+            for ($i = 0; $i -lt $candidates.Count; $i++) { Write-Host ("  [{0}] {1}" -f ($i + 1), $candidates[$i].Name) }
+            if ($Yes) { $sw = $candidates[0] } else {
+                $pick = Read-Host 'Choose a switch number (Enter = 1)'
+                $idx = if ([string]::IsNullOrWhiteSpace($pick)) { 1 } else { [int]$pick }
+                if ($idx -lt 1 -or $idx -gt $candidates.Count) { Fail 'Invalid switch selection.' }
+                $sw = $candidates[$idx - 1]
+            }
+            Write-Note ("Switch (chosen): {0}" -f $sw.Name)
+        } else {
+            $phys = @(Get-NetAdapter -ErrorAction SilentlyContinue |
+                Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Hyper-V|Multiplexor|Tailscale|Loopback' } |
+                Where-Object { $c = Get-NetIPConfiguration -InterfaceAlias $_.Name -ErrorAction SilentlyContinue; $c -and $c.IPv4DefaultGateway })
+            if ($phys.Count -eq 0) { Fail 'No connected physical adapter with a default route; connect the host to a network first.' }
+            $target = $phys[0]
+            Write-Warning "No qualifying external switch. Will create '$NewSwitchName' on '$($target.Name)' (host networking blips briefly)."
+            if (-not $Yes -and -not $DryRun) {
+                $answer = Read-Host "Create switch '$NewSwitchName' on '$($target.Name)'? (y/N)"
+                if ($answer -notmatch '^(y|yes)$') { Fail 'Switch creation declined; re-run with -SwitchName <name>.' }
+            }
+            if ($DryRun) {
+                Write-Note "Would create switch: $NewSwitchName on $($target.Name)"
+            } else {
+                $sw = New-VMSwitch -Name $NewSwitchName -NetAdapterName $target.Name -AllowManagementOS $true
+                Write-Note ("Switch (created): {0}" -f $sw.Name)
+            }
+        }
+    }
+    $effectiveSwitch = if ($sw) { $sw.Name } else { $NewSwitchName }
+
+    Write-Step '3/8 Capacity checks'
+    $hostRamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+    if (($MemoryGB + 4) -gt $hostRamGB) { Fail "Host RAM $hostRamGB GB too small for $MemoryGB GB VM + 4 GB headroom." }
+    Write-Note "Host RAM: $hostRamGB GB | VM static RAM: $MemoryGB GB | vCPU: $CpuCount"
+    $running = @(Get-VM | Where-Object { $_.State -eq 'Running' -and $_.Name -ne $VMName })
+    if ($running.Count -gt 0) {
+        Write-Warning ('Other running VMs: {0}. Stop them to free RAM, e.g. Stop-VM -Name <name>' -f (($running | ForEach-Object { $_.Name }) -join ', '))
+    }
+    foreach ($dir in @($VhdDir, $VMPath)) {
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $attrs = [int](Get-Item -LiteralPath $dir).Attributes
+        if ($attrs -band [int][System.IO.FileAttributes]::Compressed) {
+            Write-Warning "$dir is NTFS-compressed (unsupported for VHDX). Removing compression..."
+            & compact.exe /U /S:"$dir" /A /I /F /Q | Out-Host
+        }
+    }
+    $volLetter = (Get-Item -LiteralPath $VhdDir).PSDrive.Name
+    $freeGB = [math]::Round((Get-Volume -DriveLetter $volLetter).SizeRemaining / 1GB, 1)
+    $needGB = $SwapDiskGB + 12
+    if ($freeGB -lt $needGB) { Fail "Volume $volLetter has $freeGB GB free; need at least $needGB GB." }
+    Write-Note "Free space on ${volLetter}: $freeGB GB (need >= $needGB GB)"
+
+    if ($DryRun) {
+        Write-Step 'DRY RUN - plan only, no changes made'
+        Write-Note "VM        : $VMName (Gen2, secure boot MicrosoftUEFICertificateAuthority)"
+        Write-Note "OS disk   : $OsVhdx (dynamic, resize to $OsDiskGB GB)"
+        Write-Note "Swap disk : $SwapVhdx (fixed $SwapDiskGB GB)"
+        Write-Note "Seed disk : $SeedVhdx ($seedStatus)"
+        Write-Note "Network   : $effectiveSwitch"
+        Write-Host "`nDRY RUN OK" -ForegroundColor Green
+        return
+    }
+
+    Write-Step '4/8 OS disk'
+    if (Test-Path -LiteralPath $OsVhdx) {
+        Write-Note 'OS VHDX exists - reusing (no copy/resize).'
+    } else {
+        Copy-Item -LiteralPath $SourceVhdx -Destination $OsVhdx
+        Write-Note 'Copied pristine cloud image.'
+    }
+    if ([int](Get-Item -LiteralPath $OsVhdx).Attributes -band [int][System.IO.FileAttributes]::SparseFile) {
+        & fsutil.exe sparse setflag "$OsVhdx" 0 | Out-Null
+        Write-Note 'Cleared NTFS sparse flag.'
+    }
+    $osInfo = Get-VHD -Path $OsVhdx
+    if ($osInfo.Size -lt ($OsDiskGB * 1GB)) {
+        if ($osInfo.Attached) { Fail 'OS VHDX is attached; stop the VM before resizing.' }
+        Resize-VHD -Path $OsVhdx -SizeBytes ($OsDiskGB * 1GB)
+        Write-Note "Resized OS VHDX to $OsDiskGB GB (guest growpart expands the filesystem)."
+    } else {
+        Write-Note ("OS VHDX already {0:N0} GB." -f ($osInfo.Size / 1GB))
+    }
+
+    Write-Step '5/8 Swap disk'
+    if (Test-Path -LiteralPath $SwapVhdx) {
+        Write-Note 'Swap VHDX exists - reusing.'
+    } else {
+        New-VHD -Path $SwapVhdx -SizeBytes ($SwapDiskGB * 1GB) -Fixed | Out-Null
+        Write-Note "Created fixed $SwapDiskGB GB swap VHDX."
+    }
+
+    Write-Step '6/8 Virtual machine'
+    $vm = Get-VM -Name $VMName -ErrorAction SilentlyContinue
+    if (-not $vm) {
+        $vm = New-VM -Name $VMName -Generation 2 -MemoryStartupBytes ($MemoryGB * 1GB) -VHDPath $OsVhdx -Path $VMPath -SwitchName $effectiveSwitch
+        Write-Note 'Created Generation 2 VM.'
+    } else {
+        Write-Note 'VM exists - reusing.'
+        if ($vm.State -eq 'Running') { Fail 'VM is running. Stop it before re-running provisioning.' }
+    }
+    Set-VMProcessor -VMName $VMName -Count $CpuCount
+    Set-VMMemory -VMName $VMName -DynamicMemoryEnabled $false -StartupBytes ($MemoryGB * 1GB)
+    Set-VM -Name $VMName -AutomaticCheckpointsEnabled $false
+    Set-VMFirmware -VMName $VMName -EnableSecureBoot On -SecureBootTemplate 'MicrosoftUEFICertificateAuthority'
+    Connect-VMNetworkAdapter -VMName $VMName -SwitchName $effectiveSwitch
+    Write-Note 'CPU, static memory, secure boot, checkpoints-off and switch applied.'
+
+    $attached = @(Get-VMHardDiskDrive -VMName $VMName | ForEach-Object { $_.Path })
+    foreach ($disk in @($OsVhdx, $SwapVhdx, $SeedVhdx)) {
+        if ($attached -notcontains $disk) {
+            Add-VMHardDiskDrive -VMName $VMName -Path $disk
+            Write-Note "Attached: $disk"
+        } else {
+            Write-Note "Already attached: $disk"
+        }
+    }
+    $osDrive = Get-VMHardDiskDrive -VMName $VMName | Where-Object { $_.Path -eq $OsVhdx }
+    Set-VMFirmware -VMName $VMName -FirstBootDevice $osDrive
+    foreach ($s in @(Get-VMIntegrationService -VMName $VMName | Where-Object { $_.Name -like '*Key-Value*' })) {
+        Enable-VMIntegrationService -VMName $VMName -Name $s.Name
+    }
+    Write-Note 'Boot order = OS disk; KVP integration service enabled (needed for IP discovery).'
+
+    Write-Step '7/8 VHDX permissions'
+    $vmId = (Get-VM -Name $VMName).VMId
+    foreach ($disk in @($OsVhdx, $SwapVhdx, $SeedVhdx)) {
+        & icacls.exe "$disk" /grant "NT VIRTUAL MACHINE\$($vmId):(F)" | Out-Null
+    }
+    Write-Note "Granted VM SID $vmId full control on all three VHDX files."
+
+    Write-Step '8/8 Start and discover guest IP'
+    if ($NoStart) {
+        Write-Note 'NoStart specified - VM left powered off.'
+    } else {
+        if ((Get-VM -Name $VMName).State -ne 'Running') { Start-VM -Name $VMName; Write-Note 'VM started.' }
+        else { Write-Note 'VM already running.' }
+        Write-Note 'cloud-init installs/upgrades packages and may reboot once. Allow 5-15 minutes.'
+        $deadline = (Get-Date).AddSeconds($IpWaitSeconds)
+        $ips = @()
+        while ((Get-Date) -lt $deadline) {
+            $ips = @(Get-VMNetworkAdapter -VMName $VMName | ForEach-Object { $_.IPAddresses } |
+                Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' })
+            if ($ips.Count -gt 0) { break }
+            Start-Sleep -Seconds 5
+        }
+        if ($ips.Count -gt 0) {
+            Write-Host ("`nGuest IPv4 (via KVP): {0}" -f ($ips -join ', ')) -ForegroundColor Green
+            Write-Note "Try: ssh -i $env:USERPROFILE\.ssh\hios_ed25519 hios@$($ips[0])"
+        } else {
+            Write-Warning 'No guest IPv4 reported yet. See infra/README.md ("Finding the VM").'
+        }
+    }
+    Write-Host "`nPROVISION OK - next: run the platform gate in infra/README.md" -ForegroundColor Green
+    Write-Note "Log: $logPath"
+}
+finally {
+    try { Stop-Transcript | Out-Null } catch { }
+}

@@ -1,0 +1,265 @@
+#Requires -RunAsAdministrator
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+Builds the cloud-init NoCloud seed VHDX (filesystem label CIDATA) for a hios lab VM.
+
+.DESCRIPTION
+Reads infra/seed/*.example.yaml, substitutes identity and secret tokens, and writes
+them as extensionless LF/UTF-8 (no BOM) files at the root of a small FAT-formatted
+VHDX labelled CIDATA. cloud-init's NoCloud datasource accepts a labelled vfat or
+iso9660 filesystem with user-data and meta-data at its root.
+
+The build fails if any __TOKEN__ remains, so an unreachable (keyless) VM can never
+be provisioned by accident. Secrets are prompted hidden and are never written to
+the repository - only into the seed VHDX, which is gitignored by location.
+
+.NOTES
+Prompts (hidden): Tailscale auth key and console password hash.
+Generate the console hash with:  openssl passwd -6   (Git Bash; prints $6$...)
+Tailscale key settings in the admin console: single use, 1-day expiry, non-ephemeral.
+Rebuilding a seed for an EXISTING VM does not re-run cloud-init: instance-id is the
+VM name, so use a new VM name (or edit meta-data) to force a fresh first boot.
+
+.EXAMPLE
+.\build-seed.ps1 -DryRun
+.EXAMPLE
+.\build-seed.ps1 -GenerateSshKey -Force
+#>
+[CmdletBinding()]
+param(
+    [string]$VMName = '',
+    [string]$SeedDir = (Join-Path $PSScriptRoot 'seed'),
+    [string]$SshPublicKeyPath = (Join-Path $env:USERPROFILE '.ssh\hios_ed25519.pub'),
+    [string]$VhdDir = '',
+    [string]$OutputVhdx = '',
+    [string]$Timezone = 'Africa/Kampala',
+    [string]$TailscaleAuthKey = '',
+    [switch]$SkipTailscale,
+    [string]$ConsolePasswordHash = '',
+    [int]$SeedSizeMB = 256,
+    [switch]$GenerateSshKey,
+    [switch]$Force,
+    [switch]$DryRun
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Write-Step { param([string]$m) Write-Host "`n== $m ==" -ForegroundColor Cyan }
+function Write-Note { param([string]$m) Write-Host "   $m" -ForegroundColor Gray }
+function Fail       { param([string]$m) throw "BUILD-SEED FAILED: $m" }
+
+function Get-NextVmName {
+    param([string]$Prefix = 'hios-u2604-')
+    $existing = @(Get-VM -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    foreach ($code in 97..122) {
+        $letter = [char]$code
+        foreach ($n in 1..99) {
+            $candidate = '{0}{1}{2:d2}' -f $Prefix, $letter, $n
+            if ($existing -notcontains $candidate) { return $candidate }
+        }
+    }
+    Fail 'No free VM name in the hios-u2604-a01..z99 range.'
+}
+
+function Read-Hidden {
+    param([string]$Prompt)
+    $sec = Read-Host -Prompt $Prompt -AsSecureString
+    return [System.Net.NetworkCredential]::new('', $sec).Password
+}
+
+$logDir = Join-Path $PSScriptRoot 'logs'
+if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+$logPath = Join-Path $logDir ('build-seed-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+try { Start-Transcript -Path $logPath | Out-Null } catch { Write-Warning "Transcript not started: $_" }
+
+try {
+    Write-Step '1/6 Preflight'
+    if (-not (Get-Command Get-VHD -ErrorAction SilentlyContinue)) { Fail 'Hyper-V PowerShell module not available.' }
+    if ($SeedSizeMB -lt 64 -or $SeedSizeMB -gt 4096) { Fail 'SeedSizeMB must be between 64 and 4096.' }
+    if ([string]::IsNullOrWhiteSpace($VhdDir)) { $VhdDir = (Get-VMHost).VirtualHardDiskPath }
+    if ([string]::IsNullOrWhiteSpace($VMName)) { $VMName = Get-NextVmName }
+    if ($VMName -notmatch '^hios-u2604-[a-z][0-9]{2}$') { Fail "VMName '$VMName' does not match hios-u2604-a01 style." }
+    if ([string]::IsNullOrWhiteSpace($OutputVhdx)) { $OutputVhdx = Join-Path $VhdDir ($VMName + '-seed.vhdx') }
+
+    $udPath = Join-Path $SeedDir 'user-data.example.yaml'
+    $mdPath = Join-Path $SeedDir 'meta-data.example.yaml'
+    foreach ($p in @($udPath, $mdPath)) {
+        if (-not (Test-Path -LiteralPath $p)) { Fail "Missing seed template: $p" }
+    }
+    Write-Note "VM name   : $VMName"
+    Write-Note "Templates : $SeedDir"
+    Write-Note "Timezone  : $Timezone"
+    Write-Note "Output    : $OutputVhdx ($SeedSizeMB MB, fixed)"
+
+    Write-Step '2/6 SSH key (ed25519)'
+    $keyPath = $SshPublicKeyPath -replace '\.pub$', ''
+    if ($GenerateSshKey -and -not (Test-Path -LiteralPath $SshPublicKeyPath)) {
+        if (Test-Path -LiteralPath $keyPath) { Fail "Private key already exists: $keyPath (refusing to overwrite)." }
+        Write-Note 'Running ssh-keygen; it will ask for a passphrase (Enter twice for none).'
+        & ssh-keygen -t ed25519 -f "$keyPath" -C "hios@$VMName"
+        if ($LASTEXITCODE -ne 0) { Fail 'ssh-keygen failed.' }
+    }
+    if (-not (Test-Path -LiteralPath $SshPublicKeyPath)) {
+        Fail "SSH public key not found: $SshPublicKeyPath (re-run with -GenerateSshKey)."
+    }
+    $pub = ([System.IO.File]::ReadAllText($SshPublicKeyPath)).Trim()
+    if ($pub.Contains("`n")) { Fail 'Public key file must contain exactly one key line.' }
+    if ($pub -match 'PRIVATE KEY') { Fail 'That file looks like a PRIVATE key. Refusing to embed it.' }
+    if ($pub -notmatch '^ssh-ed25519\s+[A-Za-z0-9+/=]+') { Fail 'Expected an ed25519 public key (ssh-ed25519 AAAA...).' }
+    Write-Note 'Key type: ssh-ed25519 (value not printed)'
+
+    Write-Step '3/6 Read and normalise templates'
+    $ud = [System.IO.File]::ReadAllText($udPath)
+    $md = [System.IO.File]::ReadAllText($mdPath)
+    $ud = ($ud -replace "`r`n", "`n") -replace "`r", "`n"
+    $md = ($md -replace "`r`n", "`n") -replace "`r", "`n"
+    if (-not $ud.StartsWith('#cloud-config')) { Fail 'user-data template must begin with #cloud-config on line 1.' }
+    foreach ($pair in @(@('user-data', $ud), @('meta-data', $md))) {
+        if ($pair[1].Contains("`t")) { Fail "$($pair[0]) contains a TAB character (invalid YAML indentation)." }
+        if ($pair[1].Contains('`n')) { Fail "$($pair[0]) contains a literal backtick-n; write real newlines." }
+    }
+
+    Write-Step '4/6 Secrets and token substitution'
+    if (-not $SkipTailscale) {
+        if ([string]::IsNullOrWhiteSpace($TailscaleAuthKey)) {
+            $TailscaleAuthKey = Read-Hidden 'Tailscale auth key (single use, 1-day expiry, non-ephemeral)'
+        }
+        if ([string]::IsNullOrWhiteSpace($TailscaleAuthKey)) {
+            $TailscaleAuthKey = [Environment]::GetEnvironmentVariable('TS_AUTHKEY')
+        }
+        if ([string]::IsNullOrWhiteSpace($TailscaleAuthKey)) {
+            Fail 'A Tailscale auth key is required (or pass -SkipTailscale to join manually after first login).'
+        }
+        $TailscaleAuthKey = $TailscaleAuthKey.Trim()
+        if ($TailscaleAuthKey -notmatch '^tskey-auth-') { Fail "Tailscale auth key should start with 'tskey-auth-'." }
+        Write-Note 'Tailnet auto-join: ARMED (key value not printed)'
+    } else {
+        $TailscaleAuthKey = ''
+        Write-Note 'Tailnet auto-join: SKIPPED (run tailscale up manually after first login)'
+    }
+
+    if ([string]::IsNullOrWhiteSpace($ConsolePasswordHash)) {
+        $ConsolePasswordHash = Read-Hidden 'Console password HASH from "openssl passwd -6" (starts $6$)'
+    }
+    if ([string]::IsNullOrWhiteSpace($ConsolePasswordHash)) {
+        $ConsolePasswordHash = [Environment]::GetEnvironmentVariable('CONSOLE_PASSWORD_HASH')
+    }
+    if ([string]::IsNullOrWhiteSpace($ConsolePasswordHash)) {
+        Fail 'Console break-glass hash required. In Git Bash run: openssl passwd -6'
+    }
+    $hash = $ConsolePasswordHash.Trim()
+    if ($hash -notmatch '^\$6\$(rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}$') {
+        Fail 'Not a valid SHA-512 crypt hash. Expected $6$<salt>$<86 chars>. Generate with: openssl passwd -6'
+    }
+    Write-Note 'Console break-glass: ENABLED (hash shape validated; value not printed)'
+
+    $map = [ordered]@{
+        '__VM_NAME__'               = $VMName
+        '__TIMEZONE__'              = $Timezone
+        '__SSH_PUBLIC_KEY__'        = $pub
+        '__TS_AUTHKEY__'            = $TailscaleAuthKey
+        '__CONSOLE_PASSWORD_HASH__' = $hash
+    }
+    foreach ($token in $map.Keys) {
+        if ($token -eq '__TIMEZONE__' -or $token -eq '__VM_NAME__') { continue }
+        if (-not $ud.Contains($token)) { Fail "Token $token not found in the user-data template." }
+    }
+    foreach ($token in $map.Keys) {
+        $ud = $ud.Replace($token, $map[$token])
+        $md = $md.Replace($token, $map[$token])
+    }
+    if ($ud -match '__[A-Z0-9_]+__') { Fail "Unreplaced token remains in user-data: $($Matches[0])" }
+    if ($md -match '__[A-Z0-9_]+__') { Fail "Unreplaced token remains in meta-data: $($Matches[0])" }
+    if (-not $ud.Contains($pub)) { Fail 'SSH key substitution did not take effect.' }
+    if ($md -notmatch '(?m)^instance-id:\s*[A-Za-z0-9._-]+\s*$') { Fail 'meta-data must define a clean instance-id.' }
+    Write-Note ("instance-id: {0}" -f $VMName)
+
+    if ($DryRun) {
+        Write-Step 'DRY RUN - no disk changes made'
+        Write-Note "Would create/recreate: $OutputVhdx"
+        Write-Note 'Would write: <seed>:\user-data and <seed>:\meta-data (LF, UTF-8 no BOM)'
+        Write-Host "`nDRY RUN OK" -ForegroundColor Green
+        return
+    }
+
+    Write-Step '5/6 Create and format seed VHDX'
+    if (Test-Path -LiteralPath $OutputVhdx) {
+        if (-not $Force) { Fail "Seed already exists: $OutputVhdx (re-run with -Force to rebuild)." }
+        if ((Get-VHD -Path $OutputVhdx).Attached) { Fail 'Seed VHDX is attached. Stop the VM / detach the disk first.' }
+        Remove-Item -LiteralPath $OutputVhdx -Force
+        Write-Note 'Removed previous seed VHDX.'
+    }
+    $parent = Split-Path -Parent $OutputVhdx
+    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    New-VHD -Path $OutputVhdx -SizeBytes ($SeedSizeMB * 1MB) -Fixed | Out-Null
+    Mount-VHD -Path $OutputVhdx
+    $diskNumber = (Get-VHD -Path $OutputVhdx).DiskNumber
+    if ($null -eq $diskNumber) { Fail 'Mounted seed VHDX reports no disk number.' }
+    Initialize-Disk -Number $diskNumber -PartitionStyle MBR -Confirm:$false
+    $part = New-Partition -DiskNumber $diskNumber -UseMaximumSize
+    $fsUsed = 'FAT32'
+    try {
+        Format-Volume -Partition $part -FileSystem FAT32 -NewFileSystemLabel 'CIDATA' -Force -Confirm:$false | Out-Null
+    } catch {
+        Write-Note 'FAT32 format failed on this volume size; falling back to FAT (FAT16).'
+        Write-Note 'blkid reports FAT12/16/32 all as TYPE=vfat, which NoCloud accepts.'
+        Format-Volume -Partition $part -FileSystem FAT -NewFileSystemLabel 'CIDATA' -Force -Confirm:$false | Out-Null
+        $fsUsed = 'FAT'
+    }
+    $part = Get-Partition -DiskNumber $diskNumber -PartitionNumber $part.PartitionNumber
+    if (-not $part.DriveLetter -or [int][char]$part.DriveLetter -eq 0) {
+        Add-PartitionAccessPath -DiskNumber $diskNumber -PartitionNumber $part.PartitionNumber -AssignDriveLetter
+        Start-Sleep -Seconds 1
+        $part = Get-Partition -DiskNumber $diskNumber -PartitionNumber $part.PartitionNumber
+    }
+    $dl = $part.DriveLetter
+    if (-not $dl -or [int][char]$dl -eq 0) { Fail 'Seed volume has no drive letter; cannot write files.' }
+    $root = ('{0}:\' -f $dl)
+    Write-Note "Seed volume: $root ($fsUsed, label CIDATA)"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $root 'user-data'), $ud, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $root 'meta-data'), $md, $utf8NoBom)
+
+    Write-Step '6/6 Verify seed contents'
+    $backUd = [System.IO.File]::ReadAllText((Join-Path $root 'user-data'))
+    $backMd = [System.IO.File]::ReadAllText((Join-Path $root 'meta-data'))
+    if ($backUd -ne $ud) { Fail 'user-data readback differs from intended content.' }
+    if ($backMd -ne $md) { Fail 'meta-data readback differs from intended content.' }
+    if ($backUd.Contains("`r")) { Fail 'CR byte found in seed user-data (must be LF only).' }
+    $vol = Get-Volume -DriveLetter $dl
+    if ($vol.FileSystemLabel -ne 'CIDATA') { Fail "Volume label is '$($vol.FileSystemLabel)', must be exactly CIDATA." }
+    foreach ($n in @('user-data', 'meta-data')) {
+        $len = (Get-Item -LiteralPath (Join-Path $root $n)).Length
+        if ($len -le 0) { Fail "$n is empty on the seed." }
+        Write-Note ("{0}: {1} bytes" -f $n, $len)
+    }
+    Write-Note ("Label={0} FileSystem={1} Size={2}MB" -f $vol.FileSystemLabel, $vol.FileSystem, $SeedSizeMB)
+
+    # A rebuilt seed is a NEW file: it inherits folder ACLs and loses the per-VM
+    # SID ACE Hyper-V needs. Re-grant it, else Start-VM fails with 0x80070005.
+    $granted = 0
+    foreach ($v in @(Get-VM -ErrorAction SilentlyContinue)) {
+        $paths = @(Get-VMHardDiskDrive -VMName $v.Name -ErrorAction SilentlyContinue | ForEach-Object { $_.Path })
+        if ($paths -contains $OutputVhdx) {
+            & icacls.exe "$OutputVhdx" /grant "NT VIRTUAL MACHINE\$($v.VMId):(F)" | Out-Null
+            Write-Note "Re-granted VM SID $($v.VMId) on new seed (VM: $($v.Name))"
+            $granted++
+        }
+    }
+    if ($granted -eq 0) { Write-Note 'No VM references this seed yet; provision-vm.ps1 grants on first run.' }
+
+    Write-Host "`nSEED BUILD OK -> $OutputVhdx" -ForegroundColor Green
+    Write-Note "Next: .\provision-vm.ps1 -VMName $VMName"
+    Write-Warning 'The seed VHDX holds a console password hash and a spendable Tailscale key until first boot. Keep it private; never commit it.'
+    Write-Note "Log: $logPath"
+}
+finally {
+    if (Test-Path -LiteralPath $OutputVhdx) {
+        try {
+            if ((Get-VHD -Path $OutputVhdx).Attached) { Dismount-VHD -Path $OutputVhdx }
+        } catch { Write-Warning "Could not dismount seed VHDX: $_" }
+    }
+    try { Stop-Transcript | Out-Null } catch { }
+}
