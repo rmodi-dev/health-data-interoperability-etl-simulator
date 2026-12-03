@@ -240,6 +240,20 @@ write_files:
         printf '\n%s\n' "PLATFORM BOOTSTRAP OK - ssh hios@<ip> or use Tailscale" > /dev/console || true
       fi
 
+  - path: /etc/netplan/99-hios-mgmt.yaml
+    permissions: "0644"
+    content: |
+      network:
+        version: 2
+        renderer: networkd
+        ethernets:
+          hiosmgmt0:
+            match:
+              macaddress: __MGMT_MAC__
+            set-name: hiosmgmt0
+            dhcp4: false
+            addresses:
+              - __MGMT_IP__/__MGMT_PREFIX__
 runcmd:
   - [bash, -c, "set -o pipefail; /usr/local/sbin/lab-bootstrap.sh 2>&1 | tee /var/log/lab-bootstrap.log"]
 

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import yaml
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INFRA = REPO_ROOT / "infra"
 
@@ -22,6 +24,18 @@ def test_seed_templates_carry_required_tokens() -> None:
     assert "\t" not in user_data
 
 
+def test_seed_template_declares_mgmt_netplan_dropin() -> None:
+    raw = (INFRA / "seed" / "user-data.example.yaml").read_text(encoding="utf-8")
+    parsed = yaml.safe_load(raw)
+    paths = [w["path"] for w in parsed["write_files"]]
+    assert "/etc/netplan/99-hios-mgmt.yaml" in paths
+    for token in ("__MGMT_MAC__", "__MGMT_IP__", "__MGMT_PREFIX__"):
+        assert token in raw
+    # The drop-in must not carry a gateway: the default route stays on the DHCP NIC.
+    block = raw.split("/etc/netplan/99-hios-mgmt.yaml", 1)[1]
+    assert "gateway" not in block
+
+
 def test_build_seed_accepts_ed25519_keys() -> None:
     script = (INFRA / "build-seed.ps1").read_text(encoding="utf-8")
     assert "ssh-keygen -t ed25519" in script
@@ -37,10 +51,21 @@ def test_build_seed_reuses_any_existing_key() -> None:
     assert "id_ed25519" in script
 
 
-def test_provision_prompts_for_image_and_reuses_switch() -> None:
+def test_build_seed_discovers_and_probes_mgmt_address() -> None:
+    script = (INFRA / "build-seed.ps1").read_text(encoding="utf-8")
+    assert "Get-LanContext" in script
+    assert "Test-IpFree" in script
+    assert "Get-NetNeighbor" in script
+    assert "-MgmtIp" in script or "$MgmtIp" in script
+
+
+def test_provision_adds_mgmt_nic_after_bootstrap() -> None:
     script = (INFRA / "provision-vm.ps1").read_text(encoding="utf-8")
     assert "Read-Host" in script
     assert "Get-VMSwitch" in script
     assert "New-VMSwitch" in script
     assert "hios-u2604-" in script
     assert "C:\\Downloads" not in script
+    assert "PLATFORM BOOTSTRAP OK" in script
+    assert "Add-VMNetworkAdapter" in script
+    assert "Get-SeedNetplanValues" in script

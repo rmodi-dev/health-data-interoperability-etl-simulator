@@ -14,6 +14,11 @@ SSH: the guest account is hios, but SSH authenticates by key - your local userna
 and key filename do not need to match. Any existing ed25519 key in %USERPROFILE%\.ssh
 is reused; a new one is generated only with -GenerateSshKey when none exists.
 
+Management NIC: the seed also carries a netplan drop-in for a second, bridged NIC
+with a static LAN address. The address is discovered from the host routing table and
+probed for occupancy (ARP-neighbour based, so ICMP-silent holders are detected).
+Pass -MgmtIp to pin an address you reserved at your router; probing is then skipped.
+
 The build fails if any __TOKEN__ remains, so an unreachable (keyless) VM can never
 be provisioned by accident. Secrets are prompted hidden and are never written to
 the repository - only into the seed VHDX, which is gitignored by location.
@@ -30,7 +35,7 @@ VM name, so use a new VM name (or edit meta-data) to force a fresh first boot.
 .EXAMPLE
 .\build-seed.ps1 -GenerateSshKey
 .EXAMPLE
-.\build-seed.ps1 -SshPublicKeyPath "$env:USERPROFILE\.ssh\work_ed25519.pub" -Force
+.\build-seed.ps1 -MgmtIp 192.168.0.250 -Force
 #>
 [CmdletBinding()]
 param(
@@ -43,6 +48,8 @@ param(
     [string]$TailscaleAuthKey = '',
     [switch]$SkipTailscale,
     [string]$ConsolePasswordHash = '',
+    [string]$MgmtIp = '',
+    [string]$MgmtMac = '',
     [int]$SeedSizeMB = 256,
     [switch]$GenerateSshKey,
     [switch]$Force,
@@ -99,6 +106,87 @@ function Get-Ed25519PublicKeys {
         }
     }
     return $found
+}
+
+function Convert-IpToUInt { param([string]$Ip) [uint32]([System.Net.IPAddress]::Parse($Ip).Address) }
+function Convert-UIntToIp { param([uint32]$V) [System.Net.IPAddress]::new($V).IPAddressToString }
+
+function Test-IpFree {
+    # Occupancy probe: the ping triggers ARP; a resolved neighbour MAC means a live
+    # holder even when the device ignores ICMP. Silent ping + no neighbour = free now.
+    # Wrapped in try/catch for PowerShell 5.1 compatibility (Test-Connection -Quiet
+    # does not always suppress exceptions on older builds).
+    param([string]$Ip)
+    try {
+        Test-Connection -ComputerName $Ip -Count 1 -Quiet -ErrorAction Stop | Out-Null
+    } catch {
+        # Treat any connection failure as "no response" - the ARP check below will
+        # still catch silent ICMP-ignoring devices.
+    }
+    $n = Get-NetNeighbor -IPAddress $Ip -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.State -in @('Reachable', 'Stale', 'Permanent') }
+    return ($null -eq $n)
+}
+
+function Get-LanContext {
+    $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Sort-Object RouteMetric | Select-Object -First 1
+    if (-not $route) { Fail 'Host has no IPv4 default route; connect to a LAN first.' }
+    $addr = Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $route.InterfaceIndex -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $addr) { Fail 'Default-route adapter has no IPv4 address.' }
+    return [pscustomobject]@{
+        Gateway  = $route.NextHop
+        HostIp   = $addr.IPAddress
+        Prefix   = [int]$addr.PrefixLength
+        Adapter  = $addr.InterfaceAlias
+    }
+}
+
+function Get-MgmtIpCandidate {
+    param($Lan, [string]$Pinned)
+    $prefix = $Lan.Prefix
+    if ($prefix -lt 8 -or $prefix -gt 30) {
+        Fail "Unusual prefix /$prefix; pass -MgmtIp explicitly (a router-reserved address)."
+    }
+    $hostBits = 32 - $prefix
+    $usableCount = [math]::Pow(2, $hostBits) - 2
+    $networkUInt = (Convert-IpToUInt $Lan.HostIp) -band ([uint32]::MaxValue -shl $hostBits)
+    $reserved = @($Lan.Gateway, $Lan.HostIp) +
+        @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+    if (-not [string]::IsNullOrWhiteSpace($Pinned)) {
+        $p = Convert-IpToUInt $Pinned
+        $last = $p -band (-bnot ([uint32]::MaxValue -shl $hostBits))
+        if ($last -eq 0 -or $last -eq ($usableCount + 1)) { Fail "$Pinned is the network or broadcast address." }
+        if ($reserved -contains $Pinned) { Fail "$Pinned is the gateway or a host address." }
+        Write-Note "Management IP pinned by -MgmtIp (probe skipped): $Pinned"
+        return $Pinned
+    }
+    $start = [int][math]::Min($usableCount - 5, $usableCount - 1)
+    $stop  = [int][math]::Max(1, $usableCount - 35)
+    for ($i = $start; $i -ge $stop; $i--) {
+        $cand = Convert-UIntToIp ($networkUInt + [uint32]$i)
+        if ($reserved -contains $cand) { continue }
+        if (Test-IpFree -Ip $cand) {
+            Write-Note "Management IP chosen (probed free): $cand"
+            return $cand
+        }
+        Write-Note "Candidate in use, skipping: $cand"
+    }
+    Fail 'No free candidate in the top-of-subnet probe window; pass -MgmtIp (reserve one at your router).'
+}
+
+function Get-MgmtMac {
+    param([string]$Name, [string]$Pinned)
+    if (-not [string]::IsNullOrWhiteSpace($Pinned)) {
+        $m = ($Pinned -replace '[:-]', '').ToUpper()
+        if ($m -notmatch '^[0-9A-F]{12}$') { Fail "Invalid MAC: $Pinned" }
+        return $m
+    }
+    $sha = [System.Security.Cryptography.SHA1]::Create().ComputeHash(
+        [System.Text.Encoding]::UTF8.GetBytes($Name))
+    $octets = @(0, 1, 2 | ForEach-Object { $b = $sha[$_]; if ($b -eq 0) { 0x10 } else { $b } })
+    return ('00155D{0:X2}{1:X2}{2:X2}' -f $octets[0], $octets[1], $octets[2])
 }
 
 $logDir = Join-Path $PSScriptRoot 'logs'
@@ -179,7 +267,7 @@ try {
         if ($pair[1].Contains('`n')) { Fail "$($pair[0]) contains a literal backtick-n; write real newlines." }
     }
 
-    Write-Step '4/6 Secrets and token substitution'
+    Write-Step '4/6 Secrets, network and token substitution'
     if (-not $SkipTailscale) {
         if ([string]::IsNullOrWhiteSpace($TailscaleAuthKey)) {
             $TailscaleAuthKey = Read-Hidden 'Tailscale auth key (single use, 1-day expiry, non-ephemeral)'
@@ -213,15 +301,25 @@ try {
     }
     Write-Note 'Console break-glass: ENABLED (hash shape validated; value not printed)'
 
+    $lan = Get-LanContext
+    Write-Note ("LAN         : {0} via {1} (gateway {2})" -f $lan.Adapter, $lan.HostIp, $lan.Gateway)
+    $mgmtIp = Get-MgmtIpCandidate -Lan $lan -Pinned $MgmtIp
+    $mgmtMacHex = Get-MgmtMac -Name $VMName -Pinned $MgmtMac
+    $mgmtMacColon = ($mgmtMacHex -replace '(.{2})(?=.)', '$1:').ToLower()
+    Write-Note ("Management  : {0}/{1} on MAC {2} (bridged NIC, added after bootstrap)" -f $mgmtIp, $lan.Prefix, $mgmtMacColon)
+
     $map = [ordered]@{
         '__VM_NAME__'               = $VMName
         '__TIMEZONE__'              = $Timezone
         '__SSH_PUBLIC_KEY__'        = $pub
         '__TS_AUTHKEY__'            = $TailscaleAuthKey
         '__CONSOLE_PASSWORD_HASH__' = $hash
+        '__MGMT_MAC__'              = $mgmtMacColon
+        '__MGMT_IP__'               = $mgmtIp
+        '__MGMT_PREFIX__'           = [string]$lan.Prefix
     }
     foreach ($token in $map.Keys) {
-        if ($token -eq '__TIMEZONE__' -or $token -eq '__VM_NAME__') { continue }
+        if ($token -in @('__TIMEZONE__', '__VM_NAME__')) { continue }
         if (-not $ud.Contains($token)) { Fail "Token $token not found in the user-data template." }
     }
     foreach ($token in $map.Keys) {
@@ -231,6 +329,7 @@ try {
     if ($ud -match '__[A-Z0-9_]+__') { Fail "Unreplaced token remains in user-data: $($Matches[0])" }
     if ($md -match '__[A-Z0-9_]+__') { Fail "Unreplaced token remains in meta-data: $($Matches[0])" }
     if (-not $ud.Contains($pub)) { Fail 'SSH key substitution did not take effect.' }
+    if (-not $ud.Contains($mgmtIp)) { Fail 'Management IP substitution did not take effect.' }
     if ($md -notmatch '(?m)^instance-id:\s*[A-Za-z0-9._-]+\s*$') { Fail 'meta-data must define a clean instance-id.' }
     Write-Note ("instance-id: {0}" -f $VMName)
 

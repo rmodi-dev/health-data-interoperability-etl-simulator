@@ -179,6 +179,7 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -200,6 +201,7 @@ dev = [
     { name = "pyright", specifier = ">=1.1.414,<1.2" },
     { name = "pytest", specifier = ">=9.2.0,<10" },
     { name = "pytest-cov", specifier = ">=7.1.0,<8" },
+    { name = "pyyaml", specifier = ">=6.0.4,<7" },
     { name = "ruff", specifier = ">=0.17.6,<0.18" },
 ]
 

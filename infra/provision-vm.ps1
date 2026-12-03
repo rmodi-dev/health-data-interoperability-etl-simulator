@@ -2,7 +2,8 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Provisions a hios lab Hyper-V VM (Generation 2, static RAM, OS + swap + seed disks).
+Provisions a hios lab Hyper-V VM (Generation 2, static RAM, OS + swap + seed disks)
+and, after bootstrap completes, hot-adds the bridged management NIC.
 
 .DESCRIPTION
 Idempotent: existing disks and VMs are reused, never overwritten. Every mutation is
@@ -15,6 +16,12 @@ Disk layout: the OS disk is DYNAMIC (space-efficient on a laptop SSD) resized to
 FIXED 4 GB so the guest can discover it by exact byte size. The seed is the small
 FAT VHDX labelled CIDATA built by build-seed.ps1.
 
+Management NIC: added AFTER the guest reports PLATFORM BOOTSTRAP OK, so cloud-init's
+generated netplan (written once at first boot) never sees the second interface and
+no config merge is involved. The NIC carries the static MAC the seed's netplan
+drop-in matches. Gen2 VMs support NIC hot-add; if the hot-add is refused the script
+stops the VM, adds the NIC, and restarts it.
+
 .NOTES
 Clearing the NTFS sparse flag does not convert a dynamic VHDX to fixed; it only
 prevents sparse-allocation issues. NTFS compression on the target folder is
@@ -22,8 +29,7 @@ unsupported for VHDX and is removed if detected.
 
 .EXAMPLE
 .\provision-vm.ps1 -DryRun
-.EXAMPLE
-.\provision-vm.ps1 -VMName hios-u2604-a01 -SwitchName 'RM-VS001'
+.\provision-vm.ps1 -VMName hios-u2604-a02 -SwitchName 'RM-VS001'
 #>
 [CmdletBinding()]
 param(
@@ -38,7 +44,9 @@ param(
     [int]$OsDiskGB = 64,
     [int]$SwapDiskGB = 4,
     [int]$IpWaitSeconds = 180,
+    [int]$BootstrapWaitSeconds = 1500,
     [string]$NewSwitchName = 'hios-external',
+    [switch]$SkipMgmtNic,
     [switch]$Yes,
     [switch]$NoStart,
     [switch]$DryRun
@@ -81,13 +89,41 @@ function Test-SwitchHasRoute {
     return $false
 }
 
+function Get-SeedNetplanValues {
+    # The seed VHDX holds the substituted netplan drop-in; read MAC/IP back from it
+    # so provisioning never re-derives them independently.
+    param([string]$SeedPath)
+    Mount-VHD -Path $SeedPath -ReadOnly
+    try {
+        $diskNumber = (Get-VHD -Path $SeedPath).DiskNumber
+        $part = Get-Partition -DiskNumber $diskNumber -PartitionNumber 1
+        $dl = $part.DriveLetter
+        if (-not $dl -or [int][char]$dl -eq 0) {
+            Add-PartitionAccessPath -DiskNumber $diskNumber -PartitionNumber 1 -AssignDriveLetter
+            Start-Sleep -Seconds 1
+            $part = Get-Partition -DiskNumber $diskNumber -PartitionNumber 1
+            $dl = $part.DriveLetter
+        }
+        $ud = [System.IO.File]::ReadAllText(('{0}:\user-data' -f $dl))
+        $mac = [regex]::Match($ud, '(?m)^\s*macaddress:\s*([0-9a-f:]{17})\s*$').Groups[1].Value
+        $addr = [regex]::Match($ud, '(?m)^\s*-\s*(\d{1,3}(?:\.\d{1,3}){3})/(\d{1,2})\s*$')
+        if ([string]::IsNullOrWhiteSpace($mac) -or -not $addr.Success) {
+            Fail 'Seed user-data has no substituted netplan drop-in (rebuild the seed).'
+        }
+        return [pscustomobject]@{ Mac = $mac; Ip = $addr.Groups[1].Value; Prefix = $addr.Groups[2].Value }
+    }
+    finally {
+        Dismount-VHD -Path $SeedPath
+    }
+}
+
 $logDir = Join-Path $PSScriptRoot 'logs'
 if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 $logPath = Join-Path $logDir ('provision-{0}.log' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
 try { Start-Transcript -Path $logPath | Out-Null } catch { Write-Warning "Transcript not started: $_" }
 
 try {
-    Write-Step '1/8 Preflight'
+    Write-Step '1/9 Preflight'
     if (-not (Get-Command Get-VM -ErrorAction SilentlyContinue)) { Fail 'Hyper-V PowerShell module not available.' }
     $vmHost = Get-VMHost
     if ([string]::IsNullOrWhiteSpace($VhdDir)) { $VhdDir = $vmHost.VirtualHardDiskPath }
@@ -107,17 +143,20 @@ try {
     Write-Note ("Source    : {0} ({1}, {2:N1} GB virtual)" -f $SourceVhdx, $srcInfo.VhdType, ($srcInfo.Size / 1GB))
 
     $seedStatus = 'NOT BUILT (run build-seed.ps1 first)'
+    $net = $null
     if (Test-Path -LiteralPath $SeedVhdx) {
         if ((Get-Item -LiteralPath $SeedVhdx).Length -le 0) { Fail 'Seed VHDX exists but is empty.' }
         $seedStatus = 'present'
+        if (-not $DryRun) { $net = Get-SeedNetplanValues -SeedPath $SeedVhdx }
     } elseif (-not $DryRun) {
         Fail "Seed VHDX not found: $SeedVhdx (run build-seed.ps1 first)."
     } else {
         Write-Warning "Seed VHDX not built yet: $SeedVhdx - normal for a dry run."
     }
     Write-Note "Seed disk : $SeedVhdx ($seedStatus)"
+    if ($net) { Write-Note ("Mgmt NIC  : {0}/{1} on MAC {2}" -f $net.Ip, $net.Prefix, $net.Mac) }
 
-    Write-Step '2/8 Network switch'
+    Write-Step '2/9 Network switch'
     $sw = $null
     if (-not [string]::IsNullOrWhiteSpace($SwitchName)) {
         $sw = Get-VMSwitch -Name $SwitchName -ErrorAction SilentlyContinue
@@ -163,7 +202,7 @@ try {
     }
     $effectiveSwitch = if ($sw) { $sw.Name } else { $NewSwitchName }
 
-    Write-Step '3/8 Capacity checks'
+    Write-Step '3/9 Capacity checks'
     $hostRamGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
     if (($MemoryGB + 4) -gt $hostRamGB) { Fail "Host RAM $hostRamGB GB too small for $MemoryGB GB VM + 4 GB headroom." }
     Write-Note "Host RAM: $hostRamGB GB | VM static RAM: $MemoryGB GB | vCPU: $CpuCount"
@@ -196,7 +235,7 @@ try {
         return
     }
 
-    Write-Step '4/8 OS disk'
+    Write-Step '4/9 OS disk'
     if (Test-Path -LiteralPath $OsVhdx) {
         Write-Note 'OS VHDX exists - reusing (no copy/resize).'
     } else {
@@ -216,7 +255,7 @@ try {
         Write-Note ("OS VHDX already {0:N0} GB." -f ($osInfo.Size / 1GB))
     }
 
-    Write-Step '5/8 Swap disk'
+    Write-Step '5/9 Swap disk'
     if (Test-Path -LiteralPath $SwapVhdx) {
         Write-Note 'Swap VHDX exists - reusing.'
     } else {
@@ -224,7 +263,7 @@ try {
         Write-Note "Created fixed $SwapDiskGB GB swap VHDX."
     }
 
-    Write-Step '6/8 Virtual machine'
+    Write-Step '6/9 Virtual machine'
     $vm = Get-VM -Name $VMName -ErrorAction SilentlyContinue
     if (-not $vm) {
         $vm = New-VM -Name $VMName -Generation 2 -MemoryStartupBytes ($MemoryGB * 1GB) -VHDPath $OsVhdx -Path $VMPath -SwitchName $effectiveSwitch
@@ -240,6 +279,7 @@ try {
     Connect-VMNetworkAdapter -VMName $VMName -SwitchName $effectiveSwitch
     Write-Note 'CPU, static memory, secure boot, checkpoints-off and switch applied.'
 
+    Write-Step '7/9 Attach disks and set boot order'
     $attached = @(Get-VMHardDiskDrive -VMName $VMName | ForEach-Object { $_.Path })
     foreach ($disk in @($OsVhdx, $SwapVhdx, $SeedVhdx)) {
         if ($attached -notcontains $disk) {
@@ -256,33 +296,83 @@ try {
     }
     Write-Note 'Boot order = OS disk; KVP integration service enabled (needed for IP discovery).'
 
-    Write-Step '7/8 VHDX permissions'
+    Write-Step '8/9 VHDX permissions and start'
     $vmId = (Get-VM -Name $VMName).VMId
     foreach ($disk in @($OsVhdx, $SwapVhdx, $SeedVhdx)) {
         & icacls.exe "$disk" /grant "NT VIRTUAL MACHINE\$($vmId):(F)" | Out-Null
     }
     Write-Note "Granted VM SID $vmId full control on all three VHDX files."
 
-    Write-Step '8/8 Start and discover guest IP'
+    $guestIps = @()
     if ($NoStart) {
-        Write-Note 'NoStart specified - VM left powered off.'
+        Write-Note 'NoStart specified - VM left powered off; management NIC step skipped.'
     } else {
         if ((Get-VM -Name $VMName).State -ne 'Running') { Start-VM -Name $VMName; Write-Note 'VM started.' }
         else { Write-Note 'VM already running.' }
         Write-Note 'cloud-init installs/upgrades packages and may reboot once. Allow 5-15 minutes.'
         $deadline = (Get-Date).AddSeconds($IpWaitSeconds)
-        $ips = @()
         while ((Get-Date) -lt $deadline) {
-            $ips = @(Get-VMNetworkAdapter -VMName $VMName | ForEach-Object { $_.IPAddresses } |
+            $guestIps = @(Get-VMNetworkAdapter -VMName $VMName | ForEach-Object { $_.IPAddresses } |
                 Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' })
-            if ($ips.Count -gt 0) { break }
+            if ($guestIps.Count -gt 0) { break }
             Start-Sleep -Seconds 5
         }
-        if ($ips.Count -gt 0) {
-            Write-Host ("`nGuest IPv4 (via KVP): {0}" -f ($ips -join ', ')) -ForegroundColor Green
-            Write-Note "Try: ssh hios@$($ips[0])   (add -i <key-path> if you chose a non-default key)"
+        if ($guestIps.Count -gt 0) {
+            Write-Host ("`nGuest IPv4 (via KVP): {0}" -f ($guestIps -join ', ')) -ForegroundColor Green
         } else {
-            Write-Warning 'No guest IPv4 reported yet. See infra/README.md ("Finding the VM").'
+            Write-Warning 'No guest IPv4 reported yet; the tailnet name remains the reachability path.'
+        }
+    }
+
+    Write-Step '9/9 Management NIC (static LAN address, added after bootstrap)'
+    if ($SkipMgmtNic) {
+        Write-Note 'Skipped by -SkipMgmtNic. Add later with: Add-VMNetworkAdapter -VMName <name> -SwitchName <switch> -StaticMacAddress <mac> -Name mgmt'
+    } elseif ($NoStart) {
+        Write-Note 'VM not started; management NIC will be added on the next run once bootstrap is confirmed.'
+    } elseif (-not $net) {
+        Write-Warning 'Seed netplan values unavailable; management NIC step skipped.'
+    } else {
+        $sshTargets = @($guestIps) + @($VMName) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        $bootstrapOk = $false
+        $deadline = (Get-Date).AddSeconds($BootstrapWaitSeconds)
+        while ((Get-Date) -lt $deadline -and -not $bootstrapOk) {
+            foreach ($t in $sshTargets) {
+                $ok = & ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "hios@$t" 'grep -q "PLATFORM BOOTSTRAP OK" /var/log/lab-bootstrap.log' 2>$null
+                if ($LASTEXITCODE -eq 0 -and $ok -ne $null -or $LASTEXITCODE -eq 0) { $bootstrapOk = $true; Write-Note "Bootstrap confirmed via $t"; break }
+            }
+            if (-not $bootstrapOk) { Start-Sleep -Seconds 15 }
+        }
+        if (-not $bootstrapOk) {
+            Write-Warning 'Bootstrap marker not confirmed in time; management NIC not added.'
+            Write-Warning 'Re-run this script once the VM is up, or add the NIC manually with the MAC printed above.'
+        } else {
+            $existing = @(Get-VMNetworkAdapter -VMName $VMName | Where-Object { $_.Name -eq 'mgmt' })
+            if ($existing.Count -gt 0) {
+                Write-Note 'Management NIC already present - reusing.'
+            } else {
+                $macHex = ($net.Mac -replace ':', '').ToUpper()
+                try {
+                    Add-VMNetworkAdapter -VMName $VMName -SwitchName $effectiveSwitch -StaticMacAddress $macHex -Name 'mgmt'
+                    Write-Note 'Hot-added management NIC.'
+                } catch {
+                    Write-Warning "Hot-add refused ($_); stopping VM, adding NIC, restarting."
+                    Stop-VM -Name $VMName -Force
+                    Add-VMNetworkAdapter -VMName $VMName -SwitchName $effectiveSwitch -StaticMacAddress $macHex -Name 'mgmt'
+                    Start-VM -Name $VMName
+                }
+            }
+            $deadline = (Get-Date).AddSeconds(90)
+            $mgmtUp = $false
+            while ((Get-Date) -lt $deadline) {
+                if (Test-Connection -IPAddress $net.Ip -Count 1 -TimeoutSeconds 1 -Quiet) { $mgmtUp = $true; break }
+                Start-Sleep -Seconds 5
+            }
+            if ($mgmtUp) {
+                Write-Host ("`nManagement IP live: {0}" -f $net.Ip) -ForegroundColor Green
+                Write-Note "From any LAN device: ssh hios@$($net.Ip)"
+            } else {
+                Write-Warning "Management IP $($net.Ip) not reachable yet; check 'ip -br addr' in the guest (interface hiosmgmt0)."
+            }
         }
     }
     Write-Host "`nPROVISION OK - next: run the platform gate in infra/README.md" -ForegroundColor Green
