@@ -96,6 +96,7 @@ The scripts report the guest IPv4 through Hyper-V key-value pair integration, th
 - **NTFS compression** on the disk folder is unsupported for VHDX and is removed automatically; the sparse flag is cleared on the OS disk.
 - **Swap discovery** matches the data disk by its exact byte size, so the swap disk must stay fixed at 4 GB.
 - **Seed cleanup:** by default the seed VHDX is detached and deleted once the guest confirms bootstrap *and* carries `/etc/cloud/cloud-init.disabled` (written by the bootstrap at the end of first boot). That disable file is what makes removal safe; without it the step refuses and keeps the seed. Pass `-KeepSeed` to retain the seed for debugging. Re-running provisioning after cleanup is supported: a missing seed on an existing VM is treated as "already cleaned".
+- **First-boot DNS race:** on some first boots the resolver is not ready when cloud-init runs the bootstrap; the bootstrap now waits up to 300 s for DNS before installing packages. If it still fails, re-run `/usr/local/sbin/lab-bootstrap.sh` manually once networking has settled.
 - **Seed handling:** the seed VHDX contains a password hash and, until first boot, a spendable Tailscale key. Keep it private.
 
 ## Local-only paths

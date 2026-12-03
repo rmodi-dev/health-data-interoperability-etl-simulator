@@ -131,7 +131,13 @@ function Test-BootstrapMarker {
     param([string[]]$Targets)
     foreach ($t in $Targets) {
         if ([string]::IsNullOrWhiteSpace($t)) { continue }
-        & ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "hios@$t" 'grep -q "PLATFORM BOOTSTRAP OK" /var/log/lab-bootstrap.log' 2>$null | Out-Null
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new "hios@$t" 'grep -q "PLATFORM BOOTSTRAP OK" /var/log/lab-bootstrap.log' 2>$null | Out-Null
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
         if ($LASTEXITCODE -eq 0) { return $t }
     }
     return $null
@@ -425,7 +431,13 @@ try {
             if (-not $confirmedVia) {
                 Write-Warning 'Bootstrap not confirmed over SSH; keeping the seed (safe default).'
             } else {
-                & ssh -o BatchMode=yes -o ConnectTimeout=5 "hios@$confirmedVia" 'test -f /etc/cloud/cloud-init.disabled' 2>$null | Out-Null
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    & ssh -o BatchMode=yes -o ConnectTimeout=5 "hios@$confirmedVia" 'test -f /etc/cloud/cloud-init.disabled' 2>$null | Out-Null
+                } finally {
+                    $ErrorActionPreference = $prevEap
+                }
                 if ($LASTEXITCODE -ne 0) {
                     Write-Warning 'Guest lacks /etc/cloud/cloud-init.disabled; removing the seed now could re-trigger'
                     Write-Warning 'per-instance cloud-init modules on next boot. Keeping the seed. (Older seeds: rebuild.)'

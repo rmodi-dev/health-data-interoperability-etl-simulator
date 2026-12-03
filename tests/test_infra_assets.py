@@ -63,6 +63,7 @@ def test_build_seed_discovers_and_probes_mgmt_address() -> None:
     assert "Test-IpFree" in script
     assert "Get-NetNeighbor" in script
     assert "$MgmtIp" in script
+    assert "GetAddressBytes" in script
 
 
 def test_provision_adds_mgmt_nic_and_cleans_seed_by_default() -> None:
@@ -78,3 +79,10 @@ def test_provision_adds_mgmt_nic_and_cleans_seed_by_default() -> None:
     assert "KeepSeed" in script
     assert "Remove-VMHardDiskDrive" in script
     assert "cloud-init.disabled" in script
+
+
+def test_seed_bootstrap_waits_for_dns() -> None:
+    """First-boot resolver race: bootstrap must not install packages before DNS works."""
+    raw = (INFRA / "seed" / "user-data.example.yaml").read_text(encoding="utf-8")
+    assert "Wait for DNS" in raw
+    assert "getent hosts" in raw

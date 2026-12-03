@@ -110,6 +110,13 @@ write_files:
 
       log() { printf '\n== %s ==\n' "$*"; }
 
+      log "0/7 Wait for DNS (first-boot resolver race)"
+      dns_ok=0
+      for _ in $(seq 1 60); do
+        if getent hosts download.docker.com >/dev/null 2>&1; then dns_ok=1; break; fi
+        sleep 5
+      done
+      if [ "$dns_ok" -ne 1 ]; then echo "ERROR: DNS unavailable after 300 s" >&2; exit 1; fi
       log "1/7 Kernel tuning"
       sysctl --system >/dev/null
 
