@@ -22,6 +22,10 @@ no config merge is involved. The NIC carries the static MAC the seed's netplan
 drop-in matches. Gen2 VMs support NIC hot-add; if the hot-add is refused the script
 stops the VM, adds the NIC, and restarts it.
 
+Bootstrap confirmation: SSH targets are REFRESHED on every poll (KVP IPs arrive only
+after linux-cloud-tools installs; the tailnet IP appears once tailscaled joins; the
+MagicDNS name is a bonus). Progress is logged every 60 s so a long wait is visible.
+
 Seed cleanup (default): after bootstrap is confirmed AND the guest has the
 cloud-init disable file (written by the bootstrap at the end of first boot), the VM
 is stopped, the seed disk detached, the VHDX deleted, and the VM restarted. The
@@ -125,6 +129,38 @@ function Get-SeedNetplanValues {
     finally {
         Dismount-VHD -Path $SeedPath
     }
+}
+
+function Get-TailnetPeerIp {
+    param([string]$Name)
+    $ts = Get-Command tailscale -ErrorAction SilentlyContinue
+    if (-not $ts) { return $null }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $json = (& tailscale status --json 2>$null) | ConvertFrom-Json
+        foreach ($prop in $json.Peer.PSObject.Properties) {
+            $peer = $prop.Value
+            if ($peer.HostName -eq $Name -or $peer.DNSName -like "$Name.*") {
+                if ($peer.TailscaleIPs -and $peer.TailscaleIPs.Count -gt 0) { return $peer.TailscaleIPs[0] }
+            }
+        }
+    } catch { }
+    finally { $ErrorActionPreference = $prevEap }
+    return $null
+}
+
+function Get-GuestTargets {
+    # Refreshed on EVERY poll: KVP IPs arrive only after linux-cloud-tools install;
+    # the tailnet IP appears once tailscaled joins; the MagicDNS name is a bonus.
+    param([string]$TargetVMName)
+    $targets = @()
+    $targets += @(Get-VMNetworkAdapter -VMName $TargetVMName -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.IPAddresses } | Where-Object { $_ -match '^\d{1,3}(\.\d{1,3}){3}$' })
+    $tsIp = Get-TailnetPeerIp -Name $TargetVMName
+    if ($tsIp) { $targets += $tsIp }
+    $targets += $TargetVMName
+    return @($targets | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
 }
 
 function Test-BootstrapMarker {
@@ -361,7 +397,7 @@ try {
         if ($guestIps.Count -gt 0) {
             Write-Host ("`nGuest IPv4 (via KVP): {0}" -f ($guestIps -join ', ')) -ForegroundColor Green
         } else {
-            Write-Warning 'No guest IPv4 reported yet; the tailnet name remains the reachability path.'
+            Write-Warning 'No guest IPv4 reported yet; step 9/10 keeps polling and will pick it up when it appears.'
         }
     }
 
@@ -376,12 +412,19 @@ try {
     } elseif (-not $net) {
         Write-Warning 'Seed netplan values unavailable; management NIC step skipped.'
     } else {
-        $sshTargets = @($guestIps) + @($VMName)
         $confirmedVia = $null
         $deadline = (Get-Date).AddSeconds($BootstrapWaitSeconds)
+        $tick = 0
         while ((Get-Date) -lt $deadline -and -not $confirmedVia) {
+            $sshTargets = @(Get-GuestTargets -TargetVMName $VMName)
             $confirmedVia = Test-BootstrapMarker -Targets $sshTargets
-            if (-not $confirmedVia) { Start-Sleep -Seconds 15 }
+            if (-not $confirmedVia) {
+                $tick++
+                if (($tick % 4) -eq 1) {
+                    Write-Note ("Waiting for bootstrap marker ({0} s elapsed); targets: {1}" -f ($tick * 15), ($sshTargets -join ', '))
+                }
+                Start-Sleep -Seconds 15
+            }
         }
         if (-not $confirmedVia) {
             Write-Warning 'Bootstrap marker not confirmed in time; management NIC not added.'
@@ -398,9 +441,9 @@ try {
                 Add-VMNetworkAdapter -VMName $VMName -SwitchName $effectiveSwitch -StaticMacAddress $macHex -Name 'mgmt'
                 Start-VM -Name $VMName
             }
-            $deadline = (Get-Date).AddSeconds(90)
+            $mgmtDeadline = (Get-Date).AddSeconds(90)
             $mgmtUp = $false
-            while ((Get-Date) -lt $deadline) {
+            while ((Get-Date) -lt $mgmtDeadline) {
                 if (Test-Connection -ComputerName $net.Ip -Count 1 -Quiet -ErrorAction SilentlyContinue) { $mgmtUp = $true; break }
                 Start-Sleep -Seconds 5
             }
@@ -426,8 +469,7 @@ try {
             Write-Note 'Seed already detached; deleting the leftover VHDX file.'
             Remove-Item -LiteralPath $SeedVhdx -Force
         } else {
-            $sshTargets = @($guestIps) + @($VMName)
-            $confirmedVia = Test-BootstrapMarker -Targets $sshTargets
+            $confirmedVia = Test-BootstrapMarker -Targets @(Get-GuestTargets -TargetVMName $VMName)
             if (-not $confirmedVia) {
                 Write-Warning 'Bootstrap not confirmed over SSH; keeping the seed (safe default).'
             } else {

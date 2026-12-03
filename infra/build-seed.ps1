@@ -115,6 +115,7 @@ function Convert-IpToUInt {
     $b = [System.Net.IPAddress]::Parse($Ip).GetAddressBytes()
     return ([uint32]$b[0] -shl 24) -bor ([uint32]$b[1] -shl 16) -bor ([uint32]$b[2] -shl 8) -bor [uint32]$b[3]
 }
+
 function Convert-UIntToIp {
     param([uint32]$V)
     return '{0}.{1}.{2}.{3}' -f (($V -shr 24) -band 255), (($V -shr 16) -band 255), (($V -shr 8) -band 255), ($V -band 255)

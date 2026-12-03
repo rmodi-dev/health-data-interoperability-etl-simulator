@@ -79,6 +79,8 @@ def test_provision_adds_mgmt_nic_and_cleans_seed_by_default() -> None:
     assert "KeepSeed" in script
     assert "Remove-VMHardDiskDrive" in script
     assert "cloud-init.disabled" in script
+    assert "Get-GuestTargets" in script
+    assert "Get-TailnetPeerIp" in script
 
 
 def test_seed_bootstrap_waits_for_dns() -> None:
