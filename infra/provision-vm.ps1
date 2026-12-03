@@ -132,24 +132,38 @@ function Get-SeedNetplanValues {
 }
 
 function Get-TailnetPeerIp {
+    # Bounded to 5 s: a busy tailscaled must never freeze the polling loop.
     param([string]$Name)
     $ts = Get-Command tailscale -ErrorAction SilentlyContinue
     if (-not $ts) { return $null }
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $ts.Source
+    $psi.Arguments = 'status --json'
+    $psi.RedirectStandardOutput = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $proc = $null
     try {
-        $json = (& tailscale status --json 2>$null) | ConvertFrom-Json
-        foreach ($prop in $json.Peer.PSObject.Properties) {
-            $peer = $prop.Value
-            if ($peer.HostName -eq $Name -or $peer.DNSName -like "$Name.*") {
-                if ($peer.TailscaleIPs -and $peer.TailscaleIPs.Count -gt 0) { return $peer.TailscaleIPs[0] }
-            }
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if (-not $proc.WaitForExit(5000)) {
+            try { $proc.Kill() } catch { }
+            return $null
         }
-    } catch { }
-    finally { $ErrorActionPreference = $prevEap }
+        $raw = $proc.StandardOutput.ReadToEnd()
+    } catch {
+        return $null
+    } finally {
+        if ($proc) { $proc.Dispose() }
+    }
+    try { $json = $raw | ConvertFrom-Json } catch { return $null }
+    foreach ($prop in $json.Peer.PSObject.Properties) {
+        $peer = $prop.Value
+        if ($peer.HostName -eq $Name -or $peer.DNSName -like "$Name.*") {
+            if ($peer.TailscaleIPs -and $peer.TailscaleIPs.Count -gt 0) { return $peer.TailscaleIPs[0] }
+        }
+    }
     return $null
 }
-
 function Get-GuestTargets {
     # Refreshed on EVERY poll: KVP IPs arrive only after linux-cloud-tools install;
     # the tailnet IP appears once tailscaled joins; the MagicDNS name is a bonus.
