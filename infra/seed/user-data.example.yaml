@@ -235,6 +235,8 @@ write_files:
       df -h /
       free -h
       timedatectl | head -n4
+      log "8/8 Disable cloud-init (single-use seed; rebuilds provision a new VM)"
+      touch /etc/cloud/cloud-init.disabled
       echo "PLATFORM BOOTSTRAP OK"
       if [ -w /dev/console ]; then
         printf '\n%s\n' "PLATFORM BOOTSTRAP OK - ssh hios@<ip> or use Tailscale" > /dev/console || true

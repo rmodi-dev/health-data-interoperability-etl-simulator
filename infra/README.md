@@ -58,12 +58,12 @@ ssh -i ~/.ssh/<your-key> hios@<addr>  # if you selected a non-default key
 .\build-seed.ps1
 
 # 3. Create and start the VM (use the name printed by build-seed)
-.\provision-vm.ps1 -VMName hios-u2604-a02
+.\provision-vm.ps1 -VMName hios-u2604-a02   # detaches + deletes the seed once bootstrap is confirmed
 ```
 
 `build-seed.ps1` prompts, hidden, for the Tailscale auth key and the console password hash (`openssl passwd -6`). Secrets are written only into the seed VHDX. Pass `-SkipTailscale` to join the tailnet manually after first login, `-Timezone <Region/City>` to override the default, `-MgmtIp <addr>` to pin the management address, and `-Force` to rebuild an existing seed.
 
-`provision-vm.ps1` prompts for the cloud-image path, reuses an external vSwitch that has a default route (asking you to choose if several qualify), and creates `hios-external` only when none qualifies. It waits for the bootstrap marker over SSH before hot-adding the management NIC; pass `-SkipMgmtNic` to defer that, `-NoStart` to leave the VM powered off, and `-Yes` to accept prompts non-interactively. Storage defaults to the Hyper-V host paths and can be overridden with `-VhdDir` / `-VMPath`.
+`provision-vm.ps1` prompts for the cloud-image path, reuses an external vSwitch that has a default route (asking you to choose if several qualify), and creates `hios-external` only when none qualifies. It waits for the bootstrap marker over SSH before hot-adding the management NIC; pass `-SkipMgmtNic` to defer that, `-NoStart` to leave the VM powered off, and `-Yes` to accept prompts non-interactively. Pass `-KeepSeed` to retain the seed for debugging. Storage defaults to the Hyper-V host paths and can be overridden with `-VhdDir` / `-VMPath`.
 
 Both scripts are idempotent: existing disks and VMs are reused rather than overwritten, and each run writes a transcript to `infra/logs/`.
 
@@ -95,6 +95,7 @@ The scripts report the guest IPv4 through Hyper-V key-value pair integration, th
 - **Permissions:** a rebuilt VHDX loses the per-VM SID access entry; without it `Start-VM` fails with `0x80070005`. Both scripts re-grant it.
 - **NTFS compression** on the disk folder is unsupported for VHDX and is removed automatically; the sparse flag is cleared on the OS disk.
 - **Swap discovery** matches the data disk by its exact byte size, so the swap disk must stay fixed at 4 GB.
+- **Seed cleanup:** by default the seed VHDX is detached and deleted once the guest confirms bootstrap *and* carries `/etc/cloud/cloud-init.disabled` (written by the bootstrap at the end of first boot). That disable file is what makes removal safe; without it the step refuses and keeps the seed. Pass `-KeepSeed` to retain the seed for debugging. Re-running provisioning after cleanup is supported: a missing seed on an existing VM is treated as "already cleaned".
 - **Seed handling:** the seed VHDX contains a password hash and, until first boot, a spendable Tailscale key. Keep it private.
 
 ## Local-only paths

@@ -36,6 +36,12 @@ def test_seed_template_declares_mgmt_netplan_dropin() -> None:
     assert "gateway" not in block
 
 
+def test_seed_disables_cloud_init_after_bootstrap() -> None:
+    """Single-use seed model: removal is only safe once cloud-init is disabled."""
+    raw = (INFRA / "seed" / "user-data.example.yaml").read_text(encoding="utf-8")
+    assert "/etc/cloud/cloud-init.disabled" in raw
+
+
 def test_build_seed_accepts_ed25519_keys() -> None:
     script = (INFRA / "build-seed.ps1").read_text(encoding="utf-8")
     assert "ssh-keygen -t ed25519" in script
@@ -56,10 +62,10 @@ def test_build_seed_discovers_and_probes_mgmt_address() -> None:
     assert "Get-LanContext" in script
     assert "Test-IpFree" in script
     assert "Get-NetNeighbor" in script
-    assert "-MgmtIp" in script or "$MgmtIp" in script
+    assert "$MgmtIp" in script
 
 
-def test_provision_adds_mgmt_nic_after_bootstrap() -> None:
+def test_provision_adds_mgmt_nic_and_cleans_seed_by_default() -> None:
     script = (INFRA / "provision-vm.ps1").read_text(encoding="utf-8")
     assert "Read-Host" in script
     assert "Get-VMSwitch" in script
@@ -69,3 +75,6 @@ def test_provision_adds_mgmt_nic_after_bootstrap() -> None:
     assert "PLATFORM BOOTSTRAP OK" in script
     assert "Add-VMNetworkAdapter" in script
     assert "Get-SeedNetplanValues" in script
+    assert "KeepSeed" in script
+    assert "Remove-VMHardDiskDrive" in script
+    assert "cloud-init.disabled" in script
