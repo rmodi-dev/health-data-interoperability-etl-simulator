@@ -13,4 +13,6 @@ RUN uv sync --frozen --no-dev
 
 ENV PYTHONUNBUFFERED=1
 
-CMD ["uv", "run", "python", "-m", "hios.ingest"]
+# --no-sync: the image already installed the locked runtime env at build time;
+# plain `uv run` would re-sync (including dev groups) on every container start.
+CMD ["uv", "run", "--no-sync", "python", "-m", "hios.ingest"]
