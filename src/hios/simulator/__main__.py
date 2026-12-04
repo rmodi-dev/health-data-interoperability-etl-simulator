@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -32,7 +33,9 @@ async def _send(payloads: list[str], host: str, port: int) -> dict[str, int]:
                 counts["ae"] += 1
     finally:
         writer.close()
-        await writer.wait_closed()
+        # Teardown reset must not mask the real error.
+        with contextlib.suppress(ConnectionResetError):
+            await writer.wait_closed()
     return counts
 
 
