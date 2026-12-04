@@ -34,8 +34,28 @@ services:
     networks:
       - hios-net
 
+  mllp:
+    build: .
+    container_name: hios-mllp
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-hios}
+      POSTGRES_USER: ${POSTGRES_USER:-hios}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (run: make env)}"
+      MLLP_HOST: 0.0.0.0
+      MLLP_PORT: 2575
+    ports:
+      - "127.0.0.1:2575:2575"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 256m
+    networks:
+      - hios-net
+
   # ---- Reserved for later stages (commented so `compose config` stays valid) ----
-  # mllp:    # HL7 v2 listener, 127.0.0.1:2575:2575
   # api:     # FastAPI read facade, 127.0.0.1:8000:8000
   # dagster: # orchestration daemon + UI (compose profile: full)
 

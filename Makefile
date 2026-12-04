@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,3 +77,16 @@ db-migrate-check: ## Fail if models and the migrated database disagree
 db-history: ## Show migration history
 	@test -f alembic.ini || { echo "alembic.ini not present yet - migrations land with the data-layer stage."; exit 1; }
 	@uv run alembic history --verbose
+
+# --- Full stack (postgres + mllp; loopback-only) ---
+up: ## Start the full stack (detached)
+	@docker compose up -d --build
+
+down: ## Stop the full stack (keep data volume)
+	@docker compose down
+
+ps: ## Show stack status
+	@docker compose ps
+
+logs: ## Tail stack logs
+	@docker compose logs -f
