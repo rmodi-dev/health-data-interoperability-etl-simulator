@@ -1,0 +1,94 @@
+"""Integration tests: the gate quarantines, persists findings, and re-gates cleanly."""
+
+import asyncio
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from hios.db.models import DqaFinding, StagedLabResult
+from hios.db.repository import land_message, stage_result
+from hios.db.session import build_session_factory
+from hios.dq.gate import gate_pending
+from hios.ingest.hl7 import parse_oru_r01
+from hios.ingest.mllp import CR, EB, unwrap_frame, wrap_frame
+from hios.ingest.server import serve
+from hios.simulator.generator import generate_batch
+
+pytestmark = pytest.mark.integration
+
+
+def _stage_payload(db_session: Session, payload: str, control_id: str) -> None:
+    landing = land_message(
+        db_session,
+        channel="hl7_mllp",
+        source_system="SYNTH_LIS",
+        external_control_id=control_id,
+        payload=payload,
+    )
+    for record in parse_oru_r01(payload):
+        stage_result(db_session, landing.message.id, record)
+
+
+def test_missing_pid_row_is_quarantined_with_finding(db_session: Session) -> None:
+    normal = generate_batch(1, seed=42, malformed_ratio=0.0)[0]
+    lines = [s for s in normal.payload.split("\r") if s and not s.startswith("PID|")]
+    _stage_payload(db_session, "\r".join(lines) + "\r", "DQ-MISSING-PID")
+    summary = gate_pending(db_session)
+    assert summary["gated"] == 1
+    assert summary["quarantined"] == 1
+    assert summary["findings"] >= 1
+    finding = db_session.execute(select(DqaFinding)).scalar_one()
+    assert finding.rule_code == "DQ-01"
+    assert finding.dama_dimension == "completeness"
+    staged = db_session.execute(select(StagedLabResult)).scalar_one()
+    assert staged.dqa_disposition == "quarantined"
+
+
+def test_clean_batch_passes_and_regate_is_idempotent(db_session: Session) -> None:
+    for m in generate_batch(3, seed=42, malformed_ratio=0.0):
+        _stage_payload(db_session, m.payload, m.control_id)
+    first = gate_pending(db_session)
+    assert first["gated"] == 3
+    assert first["quarantined"] == 0
+    findings_after_first = db_session.execute(
+        select(func.count()).select_from(DqaFinding)
+    ).scalar_one()
+    second = gate_pending(db_session)
+    assert second["gated"] == 0
+    assert (
+        db_session.execute(select(func.count()).select_from(DqaFinding)).scalar_one()
+        == findings_after_first
+    )
+
+
+def test_warning_only_row_passes_with_finding(db_session: Session, pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    normal = generate_batch(1, seed=42, malformed_ratio=0.0)[0]
+    server_payload = normal.payload
+    asyncio.run(_send_one(factory, server_payload))
+    staged = db_session.execute(select(StagedLabResult)).scalar_one()
+    staged.value_numeric = Decimal("99.0")  # outside 12-16 while flag says N
+    db_session.flush()
+    summary = gate_pending(db_session)
+    assert summary["passed"] == 1
+    assert summary["quarantined"] == 0
+    finding = db_session.execute(select(DqaFinding)).scalar_one()
+    assert finding.rule_code == "DQ-06"
+    assert finding.severity == "warning"
+
+
+async def _send_one(factory: sessionmaker[Session], payload: str) -> None:
+    server = await serve(factory, host="127.0.0.1", port=0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(wrap_frame(payload.encode("ascii")))
+        await writer.drain()
+        unwrap_frame(await reader.readuntil(EB + CR))
+        writer.close()
+        await writer.wait_closed()
+    finally:
+        server.close()
+        await server.wait_closed()

@@ -14,6 +14,7 @@ Reader-facing documentation for the Health Data Interoperability & ETL Simulator
 - [Interface design](interface-design.md) — console page inventory, htmx contracts, wireframes.
 - [Test strategy](test-strategy.md) — pyramid, isolation rules, counted predictions, evidence policy.
 - [Runbook](runbook.md) — daily ops, backup/restore, troubleshooting.
+- [DQA rules](dqa-rules.md) — six DAMA-tagged rules, severity semantics, quarantine-not-drop.
 
 ## Conventions
 
