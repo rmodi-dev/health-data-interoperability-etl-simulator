@@ -2,6 +2,10 @@
 
 Stages are delivered as small coupled commits, each with an explicit gate: Windows unit suite, VM full suite, CI, and a manual gate where runtime behaviour is involved. No stage opens while CI is red.
 
+## Provenance and delivery history
+
+This repository is a rebuild of a proven predecessor project. The commit history preserves the order in which the rebuild actually happened: the platform and ingest pipeline were re-proven first, and this design baseline was formalised once those platform gates were green. The stage order below is the recommended order for reproducing the project from scratch; it is not a claim about commit order.
+
 ## Definition of done (per stage)
 
 - Tests counted and predicted before delivery; observed counts recorded.
@@ -14,12 +18,12 @@ Stages are delivered as small coupled commits, each with an explicit gate: Windo
 
 | Stage | Scope | Gate highlights |
 |---|---|---|
-| 0 | Scaffold, hygiene, dormant CI | local commit; suite green |
-| 1 | VM provisioning (seed, Hyper-V, mgmt NIC, seed cleanup) | bring-up transcript; platform gate |
-| 2 | Postgres in Compose; Makefile DB targets | db-up/shell/clean on VM |
-| 3 | Declarative medallion models; Alembic 0001 | migrate + check + history on VM |
-| 4 | MLLP framing, parser, listener, simulator | feed replay idempotence; counts |
-| 5 | Analysis & design baseline (requirements, architecture, interface design, plan, ADRs, test strategy, runbook) | docs review; private notes excluded |
+| 0 | Analysis & design baseline: requirements, architecture, interface design, plan, ADRs, test strategy, runbook | docs review; every cross-reference resolves; private notes excluded |
+| 1 | Scaffold, hygiene, dormant CI | local commit; suite green |
+| 2 | VM provisioning (seed, Hyper-V, mgmt NIC, seed cleanup) | bring-up transcript; platform gate |
+| 3 | Postgres in Compose; Makefile DB targets | db-up/shell/clean on VM |
+| 4 | Declarative medallion models; Alembic 0001 | migrate + check + history on VM |
+| 5 | MLLP framing, parser, listener, simulator | feed replay idempotence; counts |
 | 6 | DQA gate, curate/promote, FHIR R4B projection | quarantine refusal; promotion idempotence |
 | 7 | Dagster orchestration and run visibility | scheduled + triggered runs; logs |
 | 8 | Auth + SSO + web console (primary GUI) | register/login/SSO flows; page acceptance tests |

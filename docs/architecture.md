@@ -40,11 +40,11 @@ flowchart TB
 
 | Module | Responsibility | Stage |
 |---|---|---|
-| `hios.ingest.mllp` | MLLP framing codec, MSH parsing, ACK construction | 4 |
-| `hios.ingest.hl7` | ORU^R01 tokenizer; owns `StagedResultInput`; single-point vocabulary normalisation | 4 |
-| `hios.ingest.server` | asyncio listener; one transaction per message; parse outside the transaction | 4 |
-| `hios.db.repository` | Idempotent land/stage (and later promote) via conflict handling + RETURNING | 4/6 |
-| `hios.simulator` | Deterministic synthetic feed; per-analyte ranges; derived flags; labelled malformed kinds | 4 |
+| `hios.ingest.mllp` | MLLP framing codec, MSH parsing, ACK construction | 5 |
+| `hios.ingest.hl7` | ORU^R01 tokenizer; owns `StagedResultInput`; single-point vocabulary normalisation | 5 |
+| `hios.ingest.server` | asyncio listener; one transaction per message; parse outside the transaction | 5 |
+| `hios.db.repository` | Idempotent land/stage (and later promote) via conflict handling + RETURNING | 5/6 |
+| `hios.simulator` | Deterministic synthetic feed; per-analyte ranges; derived flags; labelled malformed kinds | 5 |
 | `hios.dq` | Six DAMA-tagged rules; quarantine verdicts; findings | 6 |
 | `hios.core` | Curate/promote passed results; patient/order/specimen identity | 6 |
 | `hios.fhir` | R4B projection; curated words → FHIR status; profile declaration | 6 |

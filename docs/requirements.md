@@ -13,13 +13,13 @@ All data handled by this project is **synthetic**. No real patient data, no PHI,
 
 | ID | Requirement | Stage | Verification |
 |---|---|---|---|
-| FR-01 | Accept ORU^R01 over MLLP; answer AA/AE; a reject never kills the listener | 4 | listener integration tests; ACK assertions |
-| FR-02 | Land every inbound message immutably with sha256 and a natural key; replay is a no-op | 4 | idempotence tests; SQL counts after replay |
-| FR-03 | Normalise vocabularies once at the ingest edge (status words, LOINC/UCUM systems, SPM-2 specimen) | 4 | parser unit tests; no raw codes downstream |
+| FR-01 | Accept ORU^R01 over MLLP; answer AA/AE; a reject never kills the listener | 5 | listener integration tests; ACK assertions |
+| FR-02 | Land every inbound message immutably with sha256 and a natural key; replay is a no-op | 5 | idempotence tests; SQL counts after replay |
+| FR-03 | Normalise vocabularies once at the ingest edge (status words, LOINC/UCUM systems, SPM-2 specimen) | 5 | parser unit tests; no raw codes downstream |
 | FR-04 | Gate staged results with six DAMA-tagged DQA rules; quarantine, never drop; persist findings | 6 | rule unit tests; quarantine refusal tests |
 | FR-05 | Promote only passed results into curated core; promotion idempotent; Decimal values, UTC timestamps | 6 | promotion tests; `alembic check` |
 | FR-06 | Project curated results to FHIR R4B (Patient, Specimen, Observation, DiagnosticReport); declare an AU Core-inspired subset, not conformance | 6 | projection tests; profile declaration asserted |
-| FR-07 | Parameterised synthetic feed: count, seed, malformed ratio; per-analyte ranges; flags derived from value-vs-range; malformed kinds labelled | 4 | determinism tests; kind behaviour tests |
+| FR-07 | Parameterised synthetic feed: count, seed, malformed ratio; per-analyte ranges; flags derived from value-vs-range; malformed kinds labelled | 5 | determinism tests; kind behaviour tests |
 | FR-08 | Web console (primary GUI): feed controls, upload, replay, live run progress, DQA explorer, per-result lineage, FHIR browse | 8 | page acceptance tests via TestClient |
 | FR-09 | Register/login plus Google/Microsoft/GitHub OIDC; roles admin/operator/viewer; audit log of user actions | 8 | auth flow tests; SSO redirect tests |
 | FR-10 | Dagster assets/jobs/schedules for the pipeline; run logs and asset lineage visible | 7 | triggered + scheduled run gates |
