@@ -47,10 +47,13 @@ def test_missing_pid_row_is_quarantined_with_finding(db_session: Session) -> Non
 
 
 def test_clean_batch_passes_and_regate_is_idempotent(db_session: Session) -> None:
-    for m in generate_batch(3, seed=42, malformed_ratio=0.0):
+    batch = generate_batch(3, seed=42, malformed_ratio=0.0)
+    for m in batch:
         _stage_payload(db_session, m.payload, m.control_id)
+    expected = sum(m.obx_count for m in batch)  # gate counts observations, not messages
     first = gate_pending(db_session)
-    assert first["gated"] == 3
+    assert first["gated"] == expected
+    assert first["passed"] == expected
     assert first["quarantined"] == 0
     findings_after_first = db_session.execute(
         select(func.count()).select_from(DqaFinding)
