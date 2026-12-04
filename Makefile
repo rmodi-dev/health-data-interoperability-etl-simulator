@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -42,3 +42,38 @@ typecheck: ## Static type check (pyright)
 	@uv run pyright
 
 check: lint typecheck test ## Lint + types + tests
+
+# --- Database (Postgres in Docker; loopback-only) ---
+db-up: ## Start Postgres (detached) and wait for healthy
+	@docker compose up -d postgres
+	@echo "Waiting for healthcheck..."; \
+	 for i in $$(seq 1 30); do \
+	   st=$$(docker inspect --format '{{.State.Health.Status}}' hios-postgres 2>/dev/null || echo starting); \
+	   [ "$$st" = "healthy" ] && { echo "postgres healthy"; exit 0; }; \
+	   sleep 2; \
+	 done; \
+	 echo "postgres NOT healthy after 60s" >&2; exit 1
+
+db-down: ## Stop Postgres (keep data volume)
+	@docker compose down
+
+db-logs: ## Tail Postgres logs
+	@docker compose logs -f postgres
+
+db-shell: ## Open psql inside the container
+	@docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+db-clean: ## Stop and DELETE the data volume (destructive)
+	@docker compose down -v
+
+db-migrate: ## Apply Alembic migrations (active once the data layer lands)
+	@test -f alembic.ini || { echo "alembic.ini not present yet - migrations land with the data-layer stage."; exit 1; }
+	@uv run alembic upgrade head
+
+db-migrate-check: ## Fail if models and the migrated database disagree
+	@test -f alembic.ini || { echo "alembic.ini not present yet - migrations land with the data-layer stage."; exit 1; }
+	@uv run alembic check
+
+db-history: ## Show migration history
+	@test -f alembic.ini || { echo "alembic.ini not present yet - migrations land with the data-layer stage."; exit 1; }
+	@uv run alembic history --verbose

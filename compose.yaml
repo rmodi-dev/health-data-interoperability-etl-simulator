@@ -1,0 +1,47 @@
+# =============================================================================
+# Health Data Interoperability & ETL Simulator - Docker Compose
+# Compose V2 (plugin v5.8.1 on the lab VM).
+# SECURITY: every published port binds to 127.0.0.1 ONLY. Docker-published
+# ports bypass ufw, so the loopback bind - not the firewall - is the control.
+# Remote access rides the Tailscale mesh; the public demo (later stage) puts
+# Tailscale Funnel in front of the loopback-bound API.
+# =============================================================================
+name: hios
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: hios-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hios}
+      POSTGRES_USER: ${POSTGRES_USER:-hios}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (run: make env)}"
+      # Store UTC; display local. Keeps HL7/FHIR/SQL timestamps unambiguous.
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 512m
+    networks:
+      - hios-net
+
+  # ---- Reserved for later stages (commented so `compose config` stays valid) ----
+  # mllp:    # HL7 v2 listener, 127.0.0.1:2575:2575
+  # api:     # FastAPI read facade, 127.0.0.1:8000:8000
+  # dagster: # orchestration daemon + UI (compose profile: full)
+
+volumes:
+  pgdata:
+
+networks:
+  hios-net:
+    driver: bridge
