@@ -26,4 +26,5 @@ backups/
 pgdata/
 
 # --- Private notes (never committed) ---
+private/
 docs/portfolio.md
