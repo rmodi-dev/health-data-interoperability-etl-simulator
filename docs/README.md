@@ -11,7 +11,9 @@ Reader-facing documentation for the Health Data Interoperability & ETL Simulator
 - [Architecture](architecture.md) — C4-style context/containers, components, data flow, trust boundaries.
 - [ADR 0001: Application stack](adr/0001-stack.md)
 - [ADR 0002: Orchestration and run visibility](adr/0002-orchestration-visibility.md)
-- Interface design, test strategy and runbook land with Stage 5c.
+- [Interface design](interface-design.md) — console page inventory, htmx contracts, wireframes.
+- [Test strategy](test-strategy.md) — pyramid, isolation rules, counted predictions, evidence policy.
+- [Runbook](runbook.md) — daily ops, backup/restore, troubleshooting.
 
 ## Conventions
 
