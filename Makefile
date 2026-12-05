@@ -107,7 +107,7 @@ publish: ## Project curated core rows to FHIR R4B resources
 	@uv run python -m hios.fhir
 
 pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish)
-	@uv run dagster asset materialize --select '*' -m hios.pipeline.assets
+	@uv run python -c "from dagster import materialize; from hios.pipeline.assets import gated, curated, fhir_resources, DbResource; materialize([gated, curated, fhir_resources], resources={'db': DbResource()})"
 
 dagster-up: ## Start Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
 	@uv run dagster dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
