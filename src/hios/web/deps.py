@@ -1,0 +1,69 @@
+"""Request helpers: session cookie, current user, role guards, template rendering."""
+
+from __future__ import annotations
+
+from fastapi import HTTPException, Request, Response
+from fastapi.templating import Jinja2Templates
+
+from hios.auth.models import AppUser
+from hios.auth.service import require_role as _require_role
+from hios.web.csrf import CSRF_COOKIE, new_csrf_token
+
+SESSION_COOKIE = "hios_session"
+SESSION_MAX_AGE = 12 * 3600
+
+
+def current_user(request: Request) -> AppUser | None:
+    return getattr(request.state, "user", None)
+
+
+def require_user(request: Request) -> AppUser:
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="sign in required")
+    return user
+
+
+def require_role(request: Request, minimum: str) -> AppUser:
+    user = require_user(request)
+    try:
+        _require_role(user, minimum)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return user
+
+
+def _secure(request: Request) -> bool:
+    return request.url.scheme == "https"
+
+
+def set_session_cookie(request: Request, response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_secure(request),
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/")
+
+
+def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
+    templates: Jinja2Templates = request.app.state.templates
+    token = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
+    payload = {"user": current_user(request), "csrf": token, **context}
+    response = templates.TemplateResponse(request, name, payload, status_code=status_code)
+    response.set_cookie(
+        CSRF_COOKIE,
+        token,
+        httponly=True,
+        samesite="lax",
+        secure=_secure(request),
+        path="/",
+    )
+    return response
