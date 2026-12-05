@@ -78,4 +78,5 @@ definitions = Definitions(
     assets=[gated, curated, fhir_resources],
     jobs=[refresh_pipeline, simulate_feed_job],
     schedules=[hourly_refresh],
+    resources={"db": DbResource()},
 )

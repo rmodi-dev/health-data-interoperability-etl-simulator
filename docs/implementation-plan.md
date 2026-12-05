@@ -29,7 +29,7 @@ This repository is a rebuild of a proven predecessor project. The commit history
 | 8 | Auth + SSO + web console (primary GUI) | register/login/SSO flows; page acceptance tests |
 | 9 | Public FHIR read API + Funnel demo | public HTTPS from mobile network |
 | 10 | Ops: backup/restore drill, monitoring | drill transcript |
-| 11 | Packaging, evidence ledger, tag, fresh clone | release + clean-clone suite |
+| 11 | Packaging (incl. Dagster dg-project migration), evidence ledger, tag, fresh clone | release + clean-clone suite |
 
 ## Interface policy
 
