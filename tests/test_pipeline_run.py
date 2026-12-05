@@ -40,6 +40,11 @@ def test_materialize_runs_gate_promote_publish(db_session: Session, pg_engine) -
     result = materialize([gated, curated, fhir_resources], resources={"db": DbResource()})
     assert result.success
 
-    assert db_session.execute(select(StagedLabResult.dqa_disposition)).scalar_one() == "passed"
-    assert db_session.execute(select(func.count()).select_from(LabResult)).scalar_one() == 1
-    assert db_session.execute(select(func.count()).select_from(FhirResource)).scalar_one() == 4
+    # Query from a fresh session to see Dagster-committed changes
+    with session_scope(build_session_factory(pg_engine)) as session:
+        disposition = session.execute(select(StagedLabResult.dqa_disposition)).scalar_one()
+        assert disposition == "passed"
+        lab_result_count = session.execute(select(func.count()).select_from(LabResult)).scalar_one()
+        assert lab_result_count == 1
+        fhir_count = session.execute(select(func.count()).select_from(FhirResource)).scalar_one()
+        assert fhir_count == 4
