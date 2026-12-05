@@ -13,7 +13,7 @@ make db-shell      # interactive psql
 make down          # stop stack, keep data volume
 make db-clean      # stop AND delete the volume (destructive)
 make pipeline      # headless Dagster refresh: gate -> promote -> publish
-make dagster-up    # Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
+make dagster-up    # Dagster ops GUI on 127.0.0.1:3000 (interim CLI; dg migration at Stage 11)
 ```
 
 ## Backup and restore (drill formalised in Stage 10)

@@ -17,7 +17,7 @@ def test_asset_keys_and_job_names() -> None:
     assert {k.to_user_string() for k in curated.keys} == {"curated"}
     assert {k.to_user_string() for k in fhir_resources.keys} == {"fhir_resources"}
     assert refresh_pipeline.name == "refresh_pipeline"
-    assert simulate_feed_job.name == "simulate_feed"
+    assert simulate_feed_job.name == "simulate_feed_job"
 
 
 def test_schedule_is_hourly_and_stopped_by_default() -> None:

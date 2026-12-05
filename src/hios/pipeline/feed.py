@@ -24,6 +24,6 @@ def simulate_feed(context) -> dict[str, int]:
     return send_batch([m.payload for m in batch], "127.0.0.1", 2575)
 
 
-@job(name="simulate_feed")
+@job
 def simulate_feed_job():
     simulate_feed()
