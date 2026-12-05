@@ -13,7 +13,7 @@ pytestmark = pytest.mark.integration
 def test_head_is_current(pg_engine: Engine) -> None:
     with pg_engine.connect() as conn:
         current = conn.execute(text("select version_num from public.alembic_version")).scalar_one()
-    assert current == "0002"
+    assert current == "0003"
 
 
 def test_models_and_migrated_database_agree(alembic_config: Config) -> None:

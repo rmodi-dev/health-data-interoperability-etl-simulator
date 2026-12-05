@@ -15,6 +15,7 @@ EXPECTED_TABLES = {
     "auth.app_user",
     "auth.app_session",
     "auth.audit_log",
+    "auth.oidc_identity",
 }
 
 

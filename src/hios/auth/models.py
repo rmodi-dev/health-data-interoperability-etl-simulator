@@ -1,4 +1,4 @@
-"""Auth ORM models: accounts, server-side sessions, audit trail (schema: auth)."""
+"""Auth ORM models: accounts, sessions, audit, OIDC identities (schema: auth)."""
 
 from __future__ import annotations
 
@@ -78,6 +78,28 @@ class AuditLog(Base):
     )
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     detail: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class OidcIdentity(Base):
+    """A federated identity linked to a local account (provider + subject unique)."""
+
+    __tablename__ = "oidc_identity"
+    __table_args__ = (
+        UniqueConstraint("provider", "subject", name="uq_oidc_identity_provider_subject"),
+        Index("ix_oidc_identity_user_id", "user_id"),
+        {"schema": "auth"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("auth.app_user.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

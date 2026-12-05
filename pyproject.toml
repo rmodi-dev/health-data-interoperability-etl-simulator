@@ -39,6 +39,7 @@ dev = [
   "pre-commit>=4.6,<5",
   "pyyaml>=6.0.4,<7",
   "dagster-webserver>=1.10,<2",
+  "authlib>=1.6,<2",
 ]
 
 [build-system]
