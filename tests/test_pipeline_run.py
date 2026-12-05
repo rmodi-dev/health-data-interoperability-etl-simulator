@@ -9,7 +9,7 @@ from hios.db.models import FhirResource, LabResult, StagedLabResult
 from hios.db.repository import land_message, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.ingest.hl7 import parse_oru_r01
-from hios.pipeline.assets import DbResource, fhir_resources
+from hios.pipeline.assets import DbResource, curated, fhir_resources, gated
 
 pytestmark = pytest.mark.integration
 
@@ -37,7 +37,7 @@ def test_materialize_runs_gate_promote_publish(db_session: Session, pg_engine) -
         for record in parse_oru_r01(payload):
             stage_result(session, landing.message.id, record)
 
-    result = materialize([fhir_resources], resources={"db": DbResource()})
+    result = materialize([gated, curated, fhir_resources], resources={"db": DbResource()})
     assert result.success
 
     assert db_session.execute(select(StagedLabResult.dqa_disposition)).scalar_one() == "passed"
