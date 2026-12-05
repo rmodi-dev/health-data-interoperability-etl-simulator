@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote  publish
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -102,3 +102,6 @@ gate-all: ## Re-gate every staged row (recomputed verdict)
 
 promote: ## Promote passed staged rows into the core layer
 	@uv run python -m hios.core
+
+publish: ## Project curated core rows to FHIR R4B resources
+	@uv run python -m hios.fhir
