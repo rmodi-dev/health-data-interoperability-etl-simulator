@@ -14,6 +14,7 @@ make down          # stop stack, keep data volume
 make db-clean      # stop AND delete the volume (destructive)
 make pipeline      # headless Dagster refresh: gate -> promote -> publish
 make dagster-up    # Dagster ops GUI on 127.0.0.1:3000 (interim CLI; dg migration at Stage 11)
+make web           # web console on 127.0.0.1:8000 (auth now; console pages at 8c-b)
 ```
 
 ## Backup and restore (drill formalised in Stage 10)
@@ -51,3 +52,7 @@ Provisioning, seed handling, reachability matrix and platform verification live 
 ## Escalation path
 
 Console degraded banner → `make ps` → `docker compose logs <service>` → platform gate in infra/README → Hyper-V console. Each step narrows the layer: application, container, guest OS, hypervisor.
+
+## Run history persistence
+
+`make pipeline` and `make dagster-up` set `DAGSTER_HOME` to the gitignored `.dagster_home/` so run history survives restarts and the console (Stage 8c-b) can read it. Without it Dagster uses a temporary directory that is deleted on exit.

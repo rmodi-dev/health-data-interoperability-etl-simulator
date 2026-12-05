@@ -40,6 +40,9 @@ dev = [
   "pyyaml>=6.0.4,<7",
   "dagster-webserver>=1.10,<2",
   "authlib>=1.6,<2",
+  "fastapi>=0.165,<0.166",
+  "jinja2>=3.1,<4",
+  "python-multipart>=0.0.34,<0.1",
 ]
 
 [build-system]

@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 scripts/
+.dagster_home/
 
 # --- Python tooling ---
 .venv/

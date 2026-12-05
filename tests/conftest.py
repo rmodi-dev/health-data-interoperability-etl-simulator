@@ -74,9 +74,10 @@ def alembic_config(pg_engine: Engine) -> Config:
 
 @pytest.fixture(autouse=True)
 def _clean_medallion(request: pytest.FixtureRequest) -> Iterator[None]:
-    """Listener commits are real commits; rollback-per-test only covers the test's
-    own session. Truncate the medallion before each integration test so committed
-    footprints cannot leak between tests. Runs before db_session opens its txn."""
+    """Listener/Dagster commits are real commits; rollback-per-test only covers the
+    test's own session. Truncate medallion + auth tables before each integration
+    test so committed footprints cannot leak between tests. Runs before db_session
+    opens its transaction."""
     if "integration" not in request.keywords:
         yield
         return
@@ -85,7 +86,8 @@ def _clean_medallion(request: pytest.FixtureRequest) -> Iterator[None]:
         conn.execute(
             text(
                 "TRUNCATE fhir.resource, dq.finding, core.lab_result, core.specimen, "
-                "core.lab_order, core.patient, stg.lab_result, raw.ingest_message CASCADE"
+                "core.lab_order, core.patient, stg.lab_result, raw.ingest_message, "
+                "auth.oidc_identity, auth.app_session, auth.audit_log, auth.app_user CASCADE"
             )
         )
     yield

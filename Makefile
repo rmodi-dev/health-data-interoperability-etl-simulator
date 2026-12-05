@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote publish pipeline dagster-up
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote publish pipeline dagster-up  web
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -107,7 +107,12 @@ publish: ## Project curated core rows to FHIR R4B resources
 	@uv run python -m hios.fhir
 
 pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish)
-	@uv run python -c "from dagster import materialize; from hios.pipeline.assets import gated, curated, fhir_resources, DbResource; materialize([gated, curated, fhir_resources], resources={'db': DbResource()})"
+	@mkdir -p .dagster_home
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run python -c "from dagster import DagsterInstance, materialize; from hios.pipeline.assets import DbResource, curated, fhir_resources, gated; materialize([gated, curated, fhir_resources], resources={'db': DbResource()}, instance=DagsterInstance.get())"
 
 dagster-up: ## Start Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
-	@uv run dagster dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
+	@mkdir -p .dagster_home
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dagster dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
+
+web: ## Run the web console on 127.0.0.1:8000
+	@uv run python -m hios.web
