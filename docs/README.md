@@ -6,11 +6,12 @@ Reader-facing documentation for the Health Data Interoperability & ETL Simulator
 
 - [Implementation plan](implementation-plan.md) — stages, gates, definition of done.
 - [Design decisions (Stage 0 summary)](decisions.md) — stack and conventions at a glance.
-- [ADR 0003: GUI-first product surface](adr/0003-gui-first.md) — why the console is the product and the CLI is ops tooling.
 - [Requirements](requirements.md) — functional/non-functional baseline, user stories, acceptance.
 - [Architecture](architecture.md) — C4-style context/containers, components, data flow, trust boundaries.
 - [ADR 0001: Application stack](adr/0001-stack.md)
 - [ADR 0002: Orchestration and run visibility](adr/0002-orchestration-visibility.md)
+- [ADR 0003: GUI-first product surface](adr/0003-gui-first.md)
+- [ADR 0004: Stage 8 auth and UI libraries](adr/0004-auth-ui-libraries.md)
 - [Interface design](interface-design.md) — console page inventory, htmx contracts, wireframes.
 - [Test strategy](test-strategy.md) — pyramid, isolation rules, counted predictions, evidence policy.
 - [Runbook](runbook.md) — daily ops, backup/restore, troubleshooting.

@@ -45,6 +45,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from hios.auth import models as _auth_models  # noqa: F401  # register auth tables
 from hios.db.base import Base
 
 CHANNELS = ("hl7_mllp", "lis2a2", "fhir_bundle")

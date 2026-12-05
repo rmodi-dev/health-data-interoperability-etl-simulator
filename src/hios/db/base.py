@@ -7,7 +7,7 @@ produces readable diffs, and downgrade scripts can reference names reliably.
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-SCHEMAS: tuple[str, ...] = ("raw", "stg", "core", "dq", "fhir")
+SCHEMAS: tuple[str, ...] = ("raw", "stg", "core", "dq", "fhir", "auth")
 
 NAMING_CONVENTION: dict[str, str] = {
     "ix": "ix_%(table_name)s_%(column_0_name)s",
