@@ -21,6 +21,7 @@ dependencies = [
   "psycopg[binary]>=3.3.9,<3.4",
   "pydantic>=2.14.4,<3",
   "pydantic-settings>=2.16.3,<3",
+  "dagster>=1.10,<2",
 ]
 
 [project.urls]
@@ -36,6 +37,7 @@ dev = [
   "pyright>=1.1.414,<1.2",
   "pre-commit>=4.6,<5",
   "pyyaml>=6.0.4,<7",
+  "dagster-webserver>=1.10,<2",
 ]
 
 [build-system]

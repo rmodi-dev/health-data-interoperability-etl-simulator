@@ -12,6 +12,8 @@ make feed          # synthetic batch: count 10, seed 42
 make db-shell      # interactive psql
 make down          # stop stack, keep data volume
 make db-clean      # stop AND delete the volume (destructive)
+make pipeline      # headless Dagster refresh: gate -> promote -> publish
+make dagster-up    # Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
 ```
 
 ## Backup and restore (drill formalised in Stage 10)

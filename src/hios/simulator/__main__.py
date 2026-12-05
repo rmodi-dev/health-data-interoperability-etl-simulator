@@ -1,42 +1,15 @@
-"""CLI: `uv run python -m hios.simulator [--count N] [--seed S] [--send] [--out DIR]`.
-
-Default prints a JSON summary only. --send delivers the batch over MLLP to the
-listener; --out writes one .hl7 file per message plus a manifest.json (labelled
-kinds), for the upload path and evidence transcripts.
-"""
+"""CLI: `uv run python -m hios.simulator [--count N] [--seed S] [--send] [--out DIR]`."""
 
 from __future__ import annotations
 
 import argparse
-import asyncio
-import contextlib
 import json
 from collections import Counter
 from pathlib import Path
 
 from hios.config import Settings
-from hios.ingest.mllp import CR, EB, unwrap_frame, wrap_frame
+from hios.simulator.client import send_batch
 from hios.simulator.generator import generate_batch
-
-
-async def _send(payloads: list[str], host: str, port: int) -> dict[str, int]:
-    reader, writer = await asyncio.open_connection(host, port)
-    counts = {"aa": 0, "ae": 0}
-    try:
-        for payload in payloads:
-            writer.write(wrap_frame(payload.encode("ascii")))
-            await writer.drain()
-            ack = unwrap_frame(await reader.readuntil(EB + CR))
-            if b"MSA|AA|" in ack:
-                counts["aa"] += 1
-            else:
-                counts["ae"] += 1
-    finally:
-        writer.close()
-        # Teardown reset must not mask the real error.
-        with contextlib.suppress(ConnectionResetError):
-            await writer.wait_closed()
-    return counts
 
 
 def main() -> None:
@@ -81,7 +54,7 @@ def main() -> None:
         settings = Settings()
         host = args.host if args.host is not None else settings.mllp_host
         port = args.port if args.port is not None else settings.mllp_port
-        summary.update(asyncio.run(_send([m.payload for m in batch], host, port)))
+        summary.update(send_batch([m.payload for m in batch], host, port))
 
     print(json.dumps(summary, sort_keys=True))
 
