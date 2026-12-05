@@ -3,7 +3,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^src/hios/web/static/htmx\.min\.js$
       - id: end-of-file-fixer
+        exclude: ^src/hios/web/static/htmx\.min\.js$
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict

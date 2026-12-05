@@ -3,3 +3,4 @@
 *.png binary
 *.jpg binary
 *.vhdx binary
+src/hios/web/static/htmx.min.js -text
