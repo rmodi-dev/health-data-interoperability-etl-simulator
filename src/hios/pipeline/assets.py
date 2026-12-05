@@ -16,6 +16,7 @@ from dagster import (
     define_asset_job,
     schedule,
 )
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from hios.core.promote import promote_passed
@@ -26,9 +27,17 @@ from hios.pipeline.feed import simulate_feed_job
 
 
 class DbResource(ConfigurableResource):
-    """Session factory built from Settings (.env / environment). No config fields."""
+    """Session factory.
+
+    If database_url is empty, uses Settings(); otherwise uses the provided URL.
+    """
+
+    database_url: str = ""
 
     def session_factory(self) -> sessionmaker[Session]:
+        if self.database_url:
+            engine = create_engine(self.database_url, pool_pre_ping=True)
+            return build_session_factory(engine)
         return build_session_factory(build_engine())
 
 

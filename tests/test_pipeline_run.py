@@ -37,7 +37,12 @@ def test_materialize_runs_gate_promote_publish(db_session: Session, pg_engine) -
         for record in parse_oru_r01(payload):
             stage_result(session, landing.message.id, record)
 
-    result = materialize([gated, curated, fhir_resources], resources={"db": DbResource()})
+    # Pass the test database URL so Dagster operates on hios_test, not hios
+    test_url = pg_engine.url.render_as_string(hide_password=False)
+    result = materialize(
+        [gated, curated, fhir_resources],
+        resources={"db": DbResource(database_url=test_url)},
+    )
     assert result.success
 
     # Query from a fresh session to see Dagster-committed changes
