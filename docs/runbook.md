@@ -39,6 +39,8 @@ docker compose exec -T postgres psql -U hios -d hios < backups/hios-<date>.sql
 | Rebuilt seed does not reconfigure an existing VM | `instance-id` equals VM name; cloud-init runs once per instance | Provision the next free VM name |
 | `Start-VM` fails 0x80070005 after seed rebuild | Rebuilt VHDX lost the per-VM SID ACE | Scripts re-grant; if manual, `icacls` the VM SID |
 | PowerShell script dies on first ssh probe | Windows PowerShell 5.1 turns native stderr into terminating errors under EAP=Stop | Scripts wrap probes with an EAP guard; keep it when editing |
+| pre-commit "fix end of files"/"trailing whitespace" Failed on first pass | The hooks fixed real bytes (missing final newline, trailing spaces); that is their job | `git add -u`, re-run pre-commit, then commit |
+| SSH "Permission denied" right after a host restart | A reconnecting VPN/agent can change which keys the client offers or which host you reach | `ssh -vvv` and read the "Offering" lines; console break-glass remains the recovery path |
 
 ## VM platform reference
 
