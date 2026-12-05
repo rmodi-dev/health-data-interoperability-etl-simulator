@@ -8,7 +8,7 @@ import pytest
 
 from hios.db.models import LOINC_SYSTEM, StagedLabResult
 from hios.dq.rules import evaluate, verdict
-from hios.values import expected_flag, parse_reference_range
+from hios.values import compatible_flags, parse_reference_range
 
 
 def _row(**overrides: object) -> StagedLabResult:
@@ -50,6 +50,11 @@ def test_clean_row_yields_no_findings() -> None:
     assert evaluate(_row()) == []
 
 
+def test_critical_flag_below_range_is_not_a_finding() -> None:
+    assert evaluate(_row(value_numeric=Decimal("6.0"), abnormal_flag="LL")) == []
+    assert evaluate(_row(value_numeric=Decimal("25.0"), abnormal_flag="HH")) == []
+
+
 def test_verdict_warning_only_passes() -> None:
     findings = evaluate(_row(abnormal_flag="H"))
     assert [f.severity for f in findings] == ["warning"]
@@ -73,8 +78,10 @@ def test_parse_reference_range(text: str | None, expected: tuple[object, object]
     assert parse_reference_range(text) == expected
 
 
-def test_expected_flag_boundaries() -> None:
+def test_compatible_flags_include_critical_variants() -> None:
     low, high = Decimal("12.0"), Decimal("16.0")
-    assert expected_flag(Decimal("12.0"), low, high) == "N"
-    assert expected_flag(Decimal("11.9"), low, high) == "L"
-    assert expected_flag(Decimal("16.1"), low, high) == "H"
+    assert compatible_flags(Decimal("12.0"), low, high) == frozenset({"N"})
+    assert compatible_flags(Decimal("11.9"), low, high) == frozenset({"L", "LL"})
+    assert compatible_flags(Decimal("6.0"), low, high) == frozenset({"L", "LL"})
+    assert compatible_flags(Decimal("16.1"), low, high) == frozenset({"H", "HH"})
+    assert compatible_flags(Decimal("25.0"), low, high) == frozenset({"H", "HH"})

@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed tidy gate
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed tidy gate gate-all
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -99,3 +99,6 @@ tidy: ## Normalize EOL + trailing whitespace so pre-commit passes first pass
 
 gate: ## Run the DQA gate over pending staged rows
 	@uv run python -m hios.dq
+
+gate-all: ## Re-gate every staged row (recomputed verdict)
+	@uv run python -m hios.dq --all

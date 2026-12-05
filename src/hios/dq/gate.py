@@ -40,13 +40,12 @@ def gate_staged(session: Session, staged: StagedLabResult) -> int:
     return len(drafts)
 
 
-def gate_pending(session: Session) -> dict[str, int]:
-    """Gate every pending staged row; return a summary. Never commits."""
-    rows = (
-        session.execute(select(StagedLabResult).where(StagedLabResult.dqa_disposition == "pending"))
-        .scalars()
-        .all()
-    )
+def gate_pending(session: Session, *, include_decided: bool = False) -> dict[str, int]:
+    """Gate pending rows (or every row with include_decided); never commits."""
+    stmt = select(StagedLabResult)
+    if not include_decided:
+        stmt = stmt.where(StagedLabResult.dqa_disposition == "pending")
+    rows = session.execute(stmt).scalars().all()
     passed = quarantined = findings = 0
     for row in rows:
         findings += gate_staged(session, row)

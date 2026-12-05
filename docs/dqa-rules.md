@@ -11,12 +11,15 @@ Six rules, each tagged with a DAMA-DMBOK dimension. The gate runs over staged ob
 | DQ-05 | Test code system is LOINC | consistency | error | test_code_system |
 | DQ-06 | Abnormal flag agrees with value vs range | accuracy | warning | abnormal_flag |
 
+DQ-06 accepts critical flags: OBX-7 carries only the normal range, so a below-normal value is consistent with both `L` and `LL` (above-normal with `H` and `HH`). A warning fires only when the declared flag is on the wrong side of the range.
+
 ## Semantics
 
 - Any **error** finding quarantines the row (`stg.lab_result.dqa_disposition = 'quarantined'`); promotion refuses quarantined rows.
 - **Warning**-only findings pass: the row remains promotion-eligible and carries its findings for review.
 - Findings are a **recomputed verdict**, not an append-only log: re-gating replaces that row's findings within the same transaction. Raw and staged rows remain immutable.
 - The gate never commits; the caller (CLI, or later a Dagster asset) owns the transaction boundary.
+- `python -m hios.dq --all` (or `make gate-all`) re-gates decided rows, replacing their findings with the recomputed verdict - how rule changes reach live data without touching raw/stg rows.
 
 ## Why these six
 

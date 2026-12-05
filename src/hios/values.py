@@ -27,10 +27,15 @@ def parse_reference_range(text: str | None) -> tuple[Decimal | None, Decimal | N
     return (low, high)
 
 
-def expected_flag(value: Decimal, low: Decimal, high: Decimal) -> str:
-    """The OBX-8 flag a value implies against its reference range."""
+def compatible_flags(value: Decimal, low: Decimal, high: Decimal) -> frozenset[str]:
+    """OBX-8 flags consistent with a value against its *normal* range.
+
+    Critical flags (LL/HH) refer to panic bounds that OBX-7 does not carry, so a
+    value below the normal range is consistent with both L and LL, and above with
+    both H and HH. Anything else is a disagreement worth a warning.
+    """
     if value < low:
-        return "L"
+        return frozenset({"L", "LL"})
     if value > high:
-        return "H"
-    return "N"
+        return frozenset({"H", "HH"})
+    return frozenset({"N"})

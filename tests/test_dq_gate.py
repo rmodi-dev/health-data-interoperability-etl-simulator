@@ -66,11 +66,29 @@ def test_clean_batch_passes_and_regate_is_idempotent(db_session: Session) -> Non
     )
 
 
+def test_regate_all_replaces_verdict_without_duplicates(db_session: Session) -> None:
+    normal = generate_batch(1, seed=42, malformed_ratio=0.0)[0]
+    _stage_payload(db_session, normal.payload, "DQ-REGATE")
+    staged = db_session.execute(select(StagedLabResult)).scalar_one()
+    staged.value_numeric = Decimal("13.5")
+    staged.reference_range_text = "12.0-16.0"
+    staged.abnormal_flag = "N"
+    db_session.flush()
+    assert gate_pending(db_session)["findings"] == 0
+    staged.abnormal_flag = "H"  # disagree with an in-range value
+    db_session.flush()
+    assert gate_pending(db_session, include_decided=True)["findings"] == 1
+    staged.abnormal_flag = "N"
+    db_session.flush()
+    summary = gate_pending(db_session, include_decided=True)
+    assert summary["findings"] == 0
+    assert db_session.execute(select(func.count()).select_from(DqaFinding)).scalar_one() == 0
+
+
 def test_warning_only_row_passes_with_finding(db_session: Session, pg_engine) -> None:
     factory = build_session_factory(pg_engine)
     normal = generate_batch(1, seed=42, malformed_ratio=0.0)[0]
-    server_payload = normal.payload
-    asyncio.run(_send_one(factory, server_payload))
+    asyncio.run(_send_one(factory, normal.payload))
     staged = db_session.execute(select(StagedLabResult)).scalar_one()
     staged.value_numeric = Decimal("99.0")  # outside 12-16 while flag says N
     db_session.flush()

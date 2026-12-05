@@ -2,7 +2,7 @@
 
 Each rule carries a DAMA-DMBOK dimension so findings speak the vocabulary of
 data governance, not ad-hoc error strings. Severity semantics: any 'error'
-quarantines the row; 'warning' findings pass with the row still promoted-eligible.
+quarantines the row; 'warning' findings pass with the row still promotion-eligible.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from hios.db.models import LOINC_SYSTEM, StagedLabResult
-from hios.values import expected_flag, parse_reference_range
+from hios.values import compatible_flags, parse_reference_range
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,8 +111,8 @@ def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
         )
     low, high = parse_reference_range(staged.reference_range_text)
     if staged.value_numeric is not None and low is not None and high is not None:
-        implied = expected_flag(staged.value_numeric, low, high)
-        if staged.abnormal_flag and staged.abnormal_flag != implied:
+        allowed = compatible_flags(staged.value_numeric, low, high)
+        if staged.abnormal_flag and staged.abnormal_flag not in allowed:
             findings.append(
                 _finding(
                     "DQ-06",
@@ -121,8 +121,8 @@ def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
                     "warning",
                     "abnormal_flag",
                     staged.abnormal_flag,
-                    f"Value {staged.value_numeric} against {low}-{high} implies "
-                    f"'{implied}', but the feed declared '{staged.abnormal_flag}'.",
+                    f"Value {staged.value_numeric} against {low}-{high} is consistent with "
+                    f"{sorted(allowed)}, but the feed declared '{staged.abnormal_flag}'.",
                 )
             )
     return findings
