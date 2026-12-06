@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · HIOS Console{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<div class="stats">
+  <div class="stat">
+    <h2>Raw Layer</h2>
+    <p class="count">{{ raw_count }}</p>
+    <p>ingested messages</p>
+  </div>
+  <div class="stat">
+    <h2>Staging Layer</h2>
+    <p class="count">{{ stg_count }}</p>
+    <p>staged observations</p>
+  </div>
+  <div class="stat">
+    <h2>Core Layer</h2>
+    <p class="count">{{ core_count }}</p>
+    <p>promoted results</p>
+  </div>
+  <div class="stat">
+    <h2>FHIR Layer</h2>
+    <p class="count">{{ fhir_count }}</p>
+    <p>published resources</p>
+  </div>
+</div>
+<nav class="console-nav">
+  <a href="/console/simulator">Run Simulator</a>
+  <a href="/console/findings">View Findings</a>
+  <a href="/console/fhir">Browse FHIR</a>
+</nav>
+{% endblock %}

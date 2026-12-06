@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Findings · HIOS Console{% endblock %}
+{% block content %}
+<h1>DQA Findings</h1>
+{% if findings %}
+<table class="findings-table">
+  <thead>
+    <tr>
+      <th>Code</th>
+      <th>Severity</th>
+      <th>Message</th>
+      <th>Detected</th>
+      <th>Lineage</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for finding in findings %}
+    <tr>
+      <td>{{ finding.rule_code }}</td>
+      <td class="severity-{{ finding.severity }}">{{ finding.severity }}</td>
+      <td>{{ finding.detail }}</td>
+      <td>{{ finding.detected_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td><a href="/console/lineage/{{ finding.raw_message_id }}">Trace</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No findings recorded. Run the simulator or ingest messages to generate findings.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}FHIR Browse · HIOS Console{% endblock %}
+{% block content %}
+<h1>FHIR Resources</h1>
+{% if resources %}
+<table class="fhir-table">
+  <thead>
+    <tr>
+      <th>Type</th>
+      <th>Logical ID</th>
+      <th>Created</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for res in resources %}
+    <tr>
+      <td>{{ res.resource_type }}</td>
+      <td>{{ res.logical_id }}</td>
+      <td>{{ res.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>
+        <details>
+          <summary>View JSON</summary>
+          <pre>{{ res.payload | tojson_pretty }}</pre>
+        </details>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No FHIR resources published. Run the simulator and promote results to publish FHIR resources.</p>
+{% endif %}
+{% endblock %}

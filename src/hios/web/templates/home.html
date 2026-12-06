@@ -3,5 +3,12 @@
 {% block content %}
 <h1>Console</h1>
 <p>Signed in as <strong>{{ user.email }}</strong> with role <strong>{{ user.role }}</strong>.</p>
-<p>The simulator, run-progress, findings, lineage and FHIR pages arrive in Stage 8c-b.</p>
+<h2>Quick actions</h2>
+<ul>
+  <li><a href="/console/simulator">Run simulator</a></li>
+  <li><a href="/console/findings">View findings</a></li>
+  <li><a href="/console/fhir">Browse FHIR resources</a></li>
+</ul>
+<h2>Medallion layer counts</h2>
+<p>Use the pipeline or simulator to populate layers, then visit the console pages.</p>
 {% endblock %}

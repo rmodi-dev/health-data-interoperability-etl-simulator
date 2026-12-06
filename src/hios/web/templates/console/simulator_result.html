@@ -1,0 +1,14 @@
+<div class="simulator-result">
+  <h3>Simulator Complete</h3>
+  {% if result.error %}
+  <p class="error" role="alert">{{ result.error }}</p>
+  {% endif %}
+  <ul>
+    <li>Generated: {{ result.generated }}</li>
+    <li>Malformed: {{ result.malformed }}</li>
+    <li>Landed: {{ result.landed }}</li>
+    <li>ACK AA: {{ result.ack_aa }}</li>
+    <li>ACK AE: {{ result.ack_ae }}</li>
+  </ul>
+  <p><a href="/console/findings">View findings</a> | <a href="/console/fhir">Browse FHIR resources</a></p>
+</div>
