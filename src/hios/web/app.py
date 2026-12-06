@@ -9,21 +9,35 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.middleware.sessions import SessionMiddleware
 
+from hios.auth.oidc import build_oauth
 from hios.auth.service import resolve_session
 from hios.db.session import build_engine, build_session_factory, session_scope
 from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
 from hios.web.routes_auth import router as auth_router
+from hios.web.routes_oidc import router as oidc_router
+from hios.web.settings import WebSettings
 
 WEB_DIR = Path(__file__).resolve().parent
 
 
-def create_app(session_factory: sessionmaker[Session] | None = None) -> FastAPI:
+def create_app(
+    session_factory: sessionmaker[Session] | None = None, oauth: object = None
+) -> FastAPI:
+    settings = WebSettings()
     app = FastAPI(title="HIOS console", docs_url=None, redoc_url=None)
     app.state.session_factory = session_factory
+    app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
     app.state.templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.secret_key.get_secret_value(),
+        same_site="lax",
+    )
     app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
     app.include_router(auth_router)
+    app.include_router(oidc_router)
 
     @app.middleware("http")
     async def load_session(request: Request, call_next):

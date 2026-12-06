@@ -56,3 +56,7 @@ Console degraded banner → `make ps` → `docker compose logs <service>` → pl
 ## Run history persistence
 
 `make pipeline` and `make dagster-up` set `DAGSTER_HOME` to the gitignored `.dagster_home/` so run history survives restarts and the console (Stage 8c-b) can read it. Without it Dagster uses a temporary directory that is deleted on exit.
+
+## Federated sign-in (OIDC)
+
+Set provider client id/secret pairs in `.env` (see `.env.example`); a provider with empty credentials is not offered. Register callback URLs as `<base>/auth/<provider>/callback`. `SECRET_KEY` signs the transient Authlib state cookie; use a strong random value outside the lab.
