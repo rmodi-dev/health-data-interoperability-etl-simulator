@@ -55,15 +55,13 @@ services:
     networks:
       - hios-net
 
-  # api:     # FastAPI read facade, 127.0.0.1:8000:8000
-  # dagster: # orchestration daemon + UI (compose profile: full)
   api:
     build:
       context: .
       dockerfile: Dockerfile
-    command: uv run uvicorn hios.web.app:app --host 127.0.0.1 --port 8000
+    command: uv run uvicorn hios.web.app:app --host 0.0.0.0 --port 8000
     ports:
-      - "127.0.0.1:8000:8000"
+      - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
