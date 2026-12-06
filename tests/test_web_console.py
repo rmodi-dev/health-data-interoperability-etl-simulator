@@ -12,6 +12,8 @@ from hios.auth.service import create_session, register_user
 from hios.db.session import build_session_factory, session_scope
 from hios.web.app import create_app
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(pg_engine) -> Iterator[TestClient]:
@@ -39,7 +41,7 @@ def test_console_redirects_when_anonymous(client: TestClient) -> None:
 
 def test_dashboard_renders_when_signed_in(client: TestClient, pg_engine) -> None:
     """Signed-in users see the dashboard with layer counts."""
-    _login(client, pg_engine, "user@example.org")
+    _login(client, pg_engine, "dash@example.org")
     r = client.get("/console/")
     assert r.status_code == 200
     assert b"Dashboard" in r.content
@@ -48,7 +50,7 @@ def test_dashboard_renders_when_signed_in(client: TestClient, pg_engine) -> None
 
 def test_findings_page_renders(client: TestClient, pg_engine) -> None:
     """Signed-in users can view the findings page."""
-    _login(client, pg_engine, "user@example.org")
+    _login(client, pg_engine, "find@example.org")
     r = client.get("/console/findings")
     assert r.status_code == 200
     assert b"DQA Findings" in r.content
@@ -56,7 +58,7 @@ def test_findings_page_renders(client: TestClient, pg_engine) -> None:
 
 def test_fhir_browse_renders(client: TestClient, pg_engine) -> None:
     """Signed-in users can view the FHIR browse page."""
-    _login(client, pg_engine, "user@example.org")
+    _login(client, pg_engine, "fhir@example.org")
     r = client.get("/console/fhir")
     assert r.status_code == 200
     assert b"FHIR Resources" in r.content
@@ -64,7 +66,7 @@ def test_fhir_browse_renders(client: TestClient, pg_engine) -> None:
 
 def test_simulator_form_renders(client: TestClient, pg_engine) -> None:
     """Signed-in users can view the simulator form."""
-    _login(client, pg_engine, "user@example.org")
+    _login(client, pg_engine, "form@example.org")
     r = client.get("/console/simulator")
     assert r.status_code == 200
     assert b"Run Simulator" in r.content
