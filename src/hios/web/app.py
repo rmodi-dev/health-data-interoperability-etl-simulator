@@ -33,7 +33,7 @@ def create_app(
 ) -> FastAPI:
     settings = WebSettings()
     app = FastAPI(title="HIOS console", docs_url=None, redoc_url=None)
-    app.state.session_factory = session_factory
+    app.state.session_factory = session_factory or build_session_factory(build_engine())
     app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
     app.state.templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
     app.state.templates.env.filters["tojson_pretty"] = _tojson_pretty
