@@ -64,6 +64,8 @@ services:
       - "0.0.0.0:8000:8000"
     environment:
       - POSTGRES_HOST=postgres
+    networks:
+      - hios-net
     depends_on:
       postgres:
         condition: service_healthy
