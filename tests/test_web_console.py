@@ -4,9 +4,11 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from hios.auth.service import create_session, register_user
 from hios.core.promote import promote_passed
+from hios.db.models import LabResult
 from hios.db.repository import land_message, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.dq.gate import gate_pending
@@ -46,13 +48,7 @@ def seeded(pg_engine) -> Iterator[tuple[TestClient, str]]:
         publish_core(session)
         user = register_user(session, email="console@example.org", password="pw-c")
         _row, raw = create_session(session, user)
-        result_id = str(
-            session.execute(
-                __import__("sqlalchemy").select(
-                    __import__("hios.db.models", fromlist=["LabResult"]).LabResult.id
-                )
-            ).scalar_one()
-        )
+        result_id = str(session.execute(select(LabResult.id)).scalar_one())
     app = create_app(session_factory=factory)
     with TestClient(app) as client:
         client.cookies.set("hios_session", raw)

@@ -1,4 +1,4 @@
-"""Read-only console pages (viewer+). Interactive triggers arrive in commit 3."""
+"""Read-only console pages (viewer+). Unauthenticated page loads redirect to /login."""
 
 from __future__ import annotations
 
@@ -6,10 +6,11 @@ import json
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import RedirectResponse
 
 from hios.db.session import session_scope
 from hios.web import queries
-from hios.web.deps import render, require_user
+from hios.web.deps import current_user, render
 
 router = APIRouter(prefix="/console")
 
@@ -18,9 +19,18 @@ def _factory(request: Request):
     return request.app.state.session_factory
 
 
+def _signed_in(request: Request) -> bool:
+    return current_user(request) is not None
+
+
+def _to_login() -> RedirectResponse:
+    return RedirectResponse("/login", status_code=303)
+
+
 @router.get("")
 def dashboard(request: Request):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
     return render(request, "console/dashboard.html", counts=counts)
@@ -28,7 +38,8 @@ def dashboard(request: Request):
 
 @router.get("/summary")
 def summary(request: Request):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
         severities = queries.severity_counts(session)
@@ -42,7 +53,8 @@ def findings(
     dimension: str | None = None,
     severity: str | None = None,
 ):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         rows = queries.findings_rows(session, rule=rule, dimension=dimension, severity=severity)
     return render(
@@ -57,7 +69,8 @@ def findings(
 
 @router.get("/results")
 def results(request: Request):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         rows = queries.results_rows(session)
     return render(request, "console/results.html", rows=rows)
@@ -65,7 +78,8 @@ def results(request: Request):
 
 @router.get("/results/{result_id}")
 def result_lineage(request: Request, result_id: uuid.UUID):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         data = queries.lineage(session, result_id)
     if data is None:
@@ -75,7 +89,8 @@ def result_lineage(request: Request, result_id: uuid.UUID):
 
 @router.get("/fhir")
 def fhir_browse(request: Request, type: str = "Observation"):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         rows = queries.fhir_rows(session, type)
     return render(request, "console/fhir.html", rows=rows, rtype=type)
@@ -83,7 +98,8 @@ def fhir_browse(request: Request, type: str = "Observation"):
 
 @router.get("/fhir/{rtype}/{logical_id}")
 def fhir_detail(request: Request, rtype: str, logical_id: str):
-    require_user(request)
+    if not _signed_in(request):
+        return _to_login()
     with session_scope(_factory(request)) as session:
         data = queries.fhir_one(session, rtype, logical_id)
     if data is None:
