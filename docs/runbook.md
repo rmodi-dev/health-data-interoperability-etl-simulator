@@ -65,3 +65,17 @@ Set provider client id/secret pairs in `.env` (see `.env.example`); a provider w
 ## Console operator actions
 
 Operators and admins can send a synthetic batch and run gate, promote, publish from the dashboard; both are CSRF-protected and audited. Run history lives in the Dagster UI (`make dagster-up`, 127.0.0.1:3000), linked from the dashboard.
+
+## Remote GUI review and federated sign-in
+
+Serve the console tailnet-only: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8000`,
+and the Dagster UI on a second port: `sudo tailscale serve --bg --https=8443 http://127.0.0.1:3000`
+(with `make dagster-up` running). Set `DAGSTER_UI_URL=https://<host>.ts.net:8443` in `.env` so the
+console's Dagster link works from remote browsers; the api container reads run history from
+`DAGSTER_GRAPHQL_URL` (compose points it at the host gateway).
+
+OIDC buttons appear on /login only for providers with credentials. Register one OAuth app per
+provider with redirect URI `https://<host>.ts.net/auth/<provider>/callback` (Google: Cloud Console
+OAuth client, Web application; Microsoft: Entra app registration, Web; GitHub: OAuth App), then set
+the six `*_CLIENT_ID` / `*_CLIENT_SECRET` values in `.env` and `make web-up`. The browser reaches the
+ts.net callback over the tailnet; the VM exchanges the code server-side over its internet route.

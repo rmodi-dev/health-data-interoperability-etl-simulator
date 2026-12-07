@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Runs · HIOS{% endblock %}
+{% block content %}
+<h1>Pipeline runs</h1>
+{% if not available %}
+<p class="error">Dagster run history is not available: {{ error }}. Start it with <code>make dagster-up</code> on the lab VM.</p>
+{% else %}
+<table>
+  <thead><tr><th>Run</th><th>Job</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead>
+  <tbody>
+    {% for r in runs %}
+    <tr><td>{{ r.run_id[:8] }}</td><td>{{ r.job }}</td><td>{{ r.status }}</td><td>{{ r.start or "—" }}</td><td>{{ r.end or "—" }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<p><a href="{{ dagster_ui_url }}">Open the Dagster UI</a> for logs and asset lineage.</p>
+{% endblock %}

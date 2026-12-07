@@ -1,4 +1,4 @@
-"""Web-tier settings: session secret + optional OIDC client credentials.
+"""Web-tier settings: session secret, OIDC credentials, Dagster endpoints.
 
 Additive BaseSettings reading .env; a provider with empty id/secret is disabled.
 SECRET_KEY signs the transient Authlib state cookie (set a strong value outside the lab).
@@ -20,6 +20,8 @@ class WebSettings(BaseSettings):
     microsoft_client_secret: SecretStr = SecretStr("")
     github_client_id: str = ""
     github_client_secret: SecretStr = SecretStr("")
+    dagster_ui_url: str = "http://127.0.0.1:3000"
+    dagster_graphql_url: str = "http://127.0.0.1:3000/graphql"
 
     def oauth_clients(self) -> dict[str, tuple[str, str]]:
         clients: dict[str, tuple[str, str]] = {}

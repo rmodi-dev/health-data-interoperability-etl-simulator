@@ -58,7 +58,13 @@ def clear_session_cookie(response: Response) -> None:
 def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
     templates: Jinja2Templates = request.app.state.templates
     token = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
-    payload = {"user": current_user(request), "csrf": token, **context}
+    payload = {
+        "user": current_user(request),
+        "csrf": token,
+        "oidc_providers": getattr(request.app.state, "oidc_providers", []),
+        "dagster_ui_url": getattr(request.app.state, "dagster_ui_url", "http://127.0.0.1:3000"),
+        **context,
+    }
     response = templates.TemplateResponse(request, name, payload, status_code=status_code)
     response.set_cookie(
         CSRF_COOKIE,

@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from hios.db.session import session_scope
 from hios.web import queries
 from hios.web.deps import current_user, render, session_factory
+from hios.web.runs import fetch_runs
 
 router = APIRouter(prefix="/console")
 
@@ -44,6 +45,13 @@ def summary(request: Request):
         counts = queries.layer_counts(session)
         severities = queries.severity_counts(session)
     return render(request, "console/summary.html", counts=counts, severities=severities)
+
+
+@router.get("/runs")
+def runs(request: Request):
+    if not _signed_in(request):
+        return _to_login()
+    return render(request, "console/runs.html", **fetch_runs())
 
 
 @router.get("/findings")

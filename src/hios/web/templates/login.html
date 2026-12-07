@@ -9,5 +9,13 @@
   <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
   <button type="submit">Sign in</button>
 </form>
+{% if oidc_providers %}
+<p>or</p>
+<ul>
+  {% for p in oidc_providers %}
+  <li><a href="/auth/{{ p.name }}/login">Sign in with {{ p.label }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
 <p>No account? <a href="/register">Register</a>.</p>
 {% endblock %}

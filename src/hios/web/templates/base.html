@@ -12,6 +12,8 @@
   <nav>
     <a href="/" class="brand">HIOS</a>
     {% if user %}
+      <a href="/console">Console</a>
+      <a href="/console/runs">Runs</a>
       <span class="who">{{ user.email }} ({{ user.role }})</span>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">

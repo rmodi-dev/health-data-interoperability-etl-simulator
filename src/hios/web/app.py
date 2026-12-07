@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
-from hios.auth.oidc import build_oauth
+from hios.auth.oidc import PROVIDER_LABELS, build_oauth
 from hios.auth.service import resolve_session
 from hios.db.session import session_scope
 from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
@@ -34,6 +34,12 @@ def create_app(
     # that needs a session builds and caches the factory via deps.session_factory.
     app.state.session_factory = session_factory
     app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
+    app.state.oidc_providers = [
+        {"name": name, "label": PROVIDER_LABELS[name]}
+        for name in ("google", "microsoft", "github")
+        if getattr(app.state.oauth, name, None) is not None
+    ]
+    app.state.dagster_ui_url = settings.dagster_ui_url
     app.state.templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
     app.add_middleware(
         SessionMiddleware,

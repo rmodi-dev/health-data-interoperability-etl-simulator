@@ -65,6 +65,9 @@ services:
       API_PORT: "8000"
       MLLP_HOST: mllp
       MLLP_PORT: 2575
+      DAGSTER_GRAPHQL_URL: http://host.docker.internal:3000/graphql
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -75,9 +78,6 @@ services:
     restart: unless-stopped
     networks:
       - hios-net
-  # ---- Reserved for later stages (commented so `compose config` stays valid) ----
-  # api:     # FastAPI read facade, 127.0.0.1:8000:8000
-  # dagster: # orchestration daemon + UI (compose profile: full)
 
 volumes:
   pgdata:
