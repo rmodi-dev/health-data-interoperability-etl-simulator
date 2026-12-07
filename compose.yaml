@@ -55,6 +55,24 @@ services:
     networks:
       - hios-net
 
+  api:
+    image: hios-mllp
+    command: ["uv", "run", "--no-sync", "python", "-m", "hios.web"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mllp:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - hios-net
   # ---- Reserved for later stages (commented so `compose config` stays valid) ----
   # api:     # FastAPI read facade, 127.0.0.1:8000:8000
   # dagster: # orchestration daemon + UI (compose profile: full)

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Lineage · HIOS{% endblock %}
+{% block content %}
+<h1>Result lineage</h1>
+<section><h2>raw</h2>
+  {% if data.raw %}<p>{{ data.raw.control_id }} · {{ data.raw.status }} · sha {{ data.raw.sha256[:12] }}…</p>{% else %}<p>absent</p>{% endif %}
+</section>
+<section><h2>stg</h2>
+  {% if data.staged %}<p>{{ data.staged.locator }} · {{ data.staged.disposition }}</p>{% else %}<p>absent</p>{% endif %}
+</section>
+<section><h2>core</h2>
+  <p>{{ data.result.test_code }} = {{ data.result.value }} ({{ data.result.status }})</p>
+  <p>patient {{ data.patient.identifier if data.patient else "—" }} · order {{ data.order.filler if data.order else "—" }} · specimen {{ data.specimen.identifier if data.specimen else "—" }}</p>
+</section>
+<section><h2>fhir</h2>
+  <ul>{% for f in data.fhir %}<li><a href="/console/fhir/{{ f.type }}/{{ f.logical_id }}">{{ f.type }}</a></li>{% endfor %}</ul>
+</section>
+{% endblock %}

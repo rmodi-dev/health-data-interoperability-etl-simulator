@@ -1,0 +1,106 @@
+"""Acceptance tests: read-only console pages over a seeded medallion."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hios.auth.service import create_session, register_user
+from hios.core.promote import promote_passed
+from hios.db.repository import land_message, stage_result
+from hios.db.session import build_session_factory, session_scope
+from hios.dq.gate import gate_pending
+from hios.fhir.r4b import publish_core
+from hios.ingest.hl7 import parse_oru_r01
+from hios.web.app import create_app
+
+pytestmark = pytest.mark.integration
+
+
+def _oru(control_id: str) -> str:
+    return (
+        f"MSH|^~\\&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|{control_id}|P|2.5.1\r"
+        f"PID|1||MRN-4242^^^SYNTH^MR||SYNTHETIC^Promo||19800101|M\r"
+        f"OBR|1|ORD-{control_id}|FIL-{control_id}|718-7^Hemoglobin^LN|||20260101000000\r"
+        f"SPM|1|SPM-{control_id}^^^SYNTH\r"
+        f"OBX|1|NM|718-7^Hemoglobin^LN||13.5|g/dL|12.0-16.0|N|||F||||20260101010000\r"
+    )
+
+
+@pytest.fixture
+def seeded(pg_engine) -> Iterator[tuple[TestClient, str]]:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        payload = _oru("CON-1")
+        landing = land_message(
+            session,
+            channel="hl7_mllp",
+            source_system="SYNTH_LIS",
+            external_control_id="CON-1",
+            payload=payload,
+        )
+        for record in parse_oru_r01(payload):
+            stage_result(session, landing.message.id, record)
+        gate_pending(session)
+        promote_passed(session)
+        publish_core(session)
+        user = register_user(session, email="console@example.org", password="pw-c")
+        _row, raw = create_session(session, user)
+        result_id = str(
+            session.execute(
+                __import__("sqlalchemy").select(
+                    __import__("hios.db.models", fromlist=["LabResult"]).LabResult.id
+                )
+            ).scalar_one()
+        )
+    app = create_app(session_factory=factory)
+    with TestClient(app) as client:
+        client.cookies.set("hios_session", raw)
+        yield client, result_id
+
+
+def test_console_requires_auth(pg_engine) -> None:
+    with TestClient(create_app(session_factory=build_session_factory(pg_engine))) as c:
+        r = c.get("/console", follow_redirects=False)
+        assert r.status_code == 303
+        assert r.headers["location"] == "/login"
+
+
+def test_dashboard_and_summary(seeded) -> None:
+    client, _ = seeded
+    assert client.get("/console").status_code == 200
+    frag = client.get("/console/summary")
+    assert frag.status_code == 200
+    assert "core" in frag.text
+
+
+def test_findings_filter(seeded) -> None:
+    client, _ = seeded
+    assert client.get("/console/findings").status_code == 200
+    assert client.get("/console/findings", params={"severity": "error"}).status_code == 200
+
+
+def test_results_and_lineage(seeded) -> None:
+    client, result_id = seeded
+    assert client.get("/console/results").status_code == 200
+    page = client.get(f"/console/results/{result_id}")
+    assert page.status_code == 200
+    assert "CON-1" in page.text
+
+
+def test_fhir_browse_and_detail(seeded) -> None:
+    client, _ = seeded
+    browse = client.get("/console/fhir", params={"type": "Observation"})
+    assert browse.status_code == 200
+    import re
+
+    m = re.search(r"/console/fhir/Observation/([0-9a-f-]+)", browse.text)
+    assert m
+    detail = client.get(f"/console/fhir/Observation/{m.group(1)}")
+    assert detail.status_code == 200
+    assert "Observation" in detail.text
+
+
+def test_lineage_404_for_unknown(seeded) -> None:
+    client, _ = seeded
+    assert client.get("/console/results/00000000-0000-0000-0000-000000000000").status_code == 404

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Results · HIOS{% endblock %}
+{% block content %}
+<h1>Curated results</h1>
+<table>
+  <thead><tr><th>Test</th><th>Value</th><th>Status</th><th>Lineage</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td>{{ r.status }}</td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

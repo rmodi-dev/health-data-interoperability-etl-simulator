@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ data.type }} · HIOS{% endblock %}
+{% block content %}
+<h1>{{ data.type }} {{ data.logical_id }}</h1>
+<pre>{{ payload_json }}</pre>
+{% endblock %}

@@ -15,6 +15,7 @@ make db-clean      # stop AND delete the volume (destructive)
 make pipeline      # headless Dagster refresh: gate -> promote -> publish
 make dagster-up    # Dagster ops GUI on 127.0.0.1:3000 (interim CLI; dg migration at Stage 11)
 make web           # web console on 127.0.0.1:8000 (auth now; console pages at 8c-b)
+make web-up        # web console container on 127.0.0.1:8000 (compose api service)
 ```
 
 ## Backup and restore (drill formalised in Stage 10)

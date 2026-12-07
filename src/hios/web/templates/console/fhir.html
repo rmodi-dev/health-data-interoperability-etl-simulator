@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}FHIR · HIOS{% endblock %}
+{% block content %}
+<h1>FHIR browse</h1>
+<form method="get" action="/console/fhir">
+  <label>Type
+    <select name="type">
+      {% for t in ["Patient","Specimen","Observation","DiagnosticReport"] %}
+      <option value="{{ t }}" {% if t == rtype %}selected{% endif %}>{{ t }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Browse</button>
+</form>
+<table>
+  <thead><tr><th>Type</th><th>Logical id</th><th>Version</th></tr></thead>
+  <tbody>
+    {% for r in rows %}<tr><td>{{ r.type }}</td><td><a href="/console/fhir/{{ r.type }}/{{ r.logical_id }}">{{ r.logical_id }}</a></td><td>{{ r.version }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

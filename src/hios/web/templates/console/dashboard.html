@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Console · HIOS{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<div id="summary" hx-get="/console/summary" hx-trigger="load, every 5s">
+  {% include "console/summary.html" %}
+</div>
+<nav>
+  <a href="/console/findings">Findings</a>
+  <a href="/console/results">Results</a>
+  <a href="/console/fhir">FHIR</a>
+</nav>
+<p>Run history and the simulator trigger arrive in Stage 8c-b commit 3.</p>
+{% endblock %}

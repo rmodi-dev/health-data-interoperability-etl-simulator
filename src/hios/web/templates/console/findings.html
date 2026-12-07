@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Findings · HIOS{% endblock %}
+{% block content %}
+<h1>DQA findings</h1>
+<form hx-get="/console/findings" hx-target="#findings" hx-select="#findings" hx-push-url="true">
+  <label>Rule <input name="rule" value="{{ rule }}"></label>
+  <label>Dimension <input name="dimension" value="{{ dimension }}"></label>
+  <label>Severity <input name="severity" value="{{ severity }}"></label>
+  <button type="submit">Filter</button>
+</form>
+<div id="findings">
+  <table>
+    <thead><tr><th>Rule</th><th>Dimension</th><th>Severity</th><th>Field</th><th>Detail</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr><td>{{ r.rule_code }}</td><td>{{ r.dama_dimension }}</td><td>{{ r.severity }}</td><td>{{ r.field_name }}</td><td>{{ r.detail }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+<table>
+  <thead><tr><th>Layer</th><th>Rows</th></tr></thead>
+  <tbody>
+    <tr><td>raw</td><td>{{ counts.raw }}</td></tr>
+    <tr><td>stg</td><td>{{ counts.stg }}</td></tr>
+    <tr><td>core</td><td>{{ counts.core }}</td></tr>
+    <tr><td>fhir</td><td>{{ counts.fhir }}</td></tr>
+    <tr><td>findings</td><td>{{ counts.findings }}</td></tr>
+  </tbody>
+</table>
+<ul>
+  {% for s in severities %}<li>{{ s.severity }}: {{ s.count }}</li>{% endfor %}
+</ul>

@@ -1,0 +1,154 @@
+"""Read-only console queries: plain dicts for templates (no ORM in Jinja)."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from hios.db.models import (
+    DqaFinding,
+    FhirResource,
+    IngestMessage,
+    LabOrder,
+    LabResult,
+    Patient,
+    Specimen,
+    StagedLabResult,
+)
+
+
+def layer_counts(session: Session) -> dict[str, int]:
+    def n(model: type) -> int:
+        return session.execute(select(func.count()).select_from(model)).scalar_one()
+
+    return {
+        "raw": n(IngestMessage),
+        "stg": n(StagedLabResult),
+        "core": n(LabResult),
+        "fhir": n(FhirResource),
+        "findings": n(DqaFinding),
+    }
+
+
+def severity_counts(session: Session) -> list[dict[str, object]]:
+    rows = session.execute(
+        select(DqaFinding.severity, func.count()).group_by(DqaFinding.severity)
+    ).all()
+    return [{"severity": s, "count": c} for s, c in rows]
+
+
+def findings_rows(
+    session: Session,
+    *,
+    rule: str | None = None,
+    dimension: str | None = None,
+    severity: str | None = None,
+    limit: int = 200,
+) -> list[dict[str, object]]:
+    stmt = select(DqaFinding)
+    if rule:
+        stmt = stmt.where(DqaFinding.rule_code == rule)
+    if dimension:
+        stmt = stmt.where(DqaFinding.dama_dimension == dimension)
+    if severity:
+        stmt = stmt.where(DqaFinding.severity == severity)
+    rows = session.execute(stmt.limit(limit)).scalars().all()
+    return [
+        {
+            "rule_code": r.rule_code,
+            "dama_dimension": r.dama_dimension,
+            "severity": r.severity,
+            "field_name": r.field_name,
+            "detail": r.detail,
+            "staged_result_id": str(r.staged_result_id),
+        }
+        for r in rows
+    ]
+
+
+def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
+    rows = session.execute(select(LabResult).limit(limit)).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "test_code": r.test_code,
+            "test_display": r.test_display,
+            "value": str(r.value_numeric if r.value_numeric is not None else r.value_text),
+            "unit": r.unit_code,
+            "status": r.result_status,
+        }
+        for r in rows
+    ]
+
+
+def lineage(session: Session, result_id: uuid.UUID) -> dict[str, object] | None:
+    result = session.get(LabResult, result_id)
+    if result is None:
+        return None
+    staged = session.get(StagedLabResult, result.staged_result_id)
+    raw = session.get(IngestMessage, staged.raw_message_id) if staged else None
+    patient = session.get(Patient, result.patient_id)
+    order = session.get(LabOrder, result.lab_order_id)
+    specimen = session.get(Specimen, result.specimen_id) if result.specimen_id else None
+    fhir = (
+        session.execute(select(FhirResource).where(FhirResource.core_lab_result_id == result.id))
+        .scalars()
+        .all()
+    )
+    return {
+        "result": {
+            "id": str(result.id),
+            "test_code": result.test_code,
+            "value": str(result.value_numeric),
+            "status": result.result_status,
+        },
+        "staged": {
+            "id": str(staged.id),
+            "locator": staged.source_locator,
+            "disposition": staged.dqa_disposition,
+        }
+        if staged
+        else None,
+        "raw": {
+            "id": str(raw.id),
+            "control_id": raw.external_control_id,
+            "sha256": raw.payload_sha256,
+            "status": raw.ingest_status,
+        }
+        if raw
+        else None,
+        "patient": {"identifier": patient.identifier_value} if patient else None,
+        "order": {"filler": order.filler_order_id} if order else None,
+        "specimen": {"identifier": specimen.specimen_identifier} if specimen else None,
+        "fhir": [{"type": f.resource_type, "logical_id": f.logical_id} for f in fhir],
+    }
+
+
+def fhir_rows(session: Session, rtype: str, limit: int = 100) -> list[dict[str, object]]:
+    rows = (
+        session.execute(
+            select(FhirResource).where(FhirResource.resource_type == rtype).limit(limit)
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {"type": r.resource_type, "logical_id": r.logical_id, "version": r.version_id} for r in rows
+    ]
+
+
+def fhir_one(session: Session, rtype: str, logical_id: str) -> dict[str, object] | None:
+    row = (
+        session.execute(
+            select(FhirResource)
+            .where(FhirResource.resource_type == rtype, FhirResource.logical_id == logical_id)
+            .order_by(FhirResource.version_id.desc())
+        )
+        .scalars()
+        .first()
+    )
+    if row is None:
+        return None
+    return {"type": row.resource_type, "logical_id": row.logical_id, "payload": row.payload}
