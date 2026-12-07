@@ -29,12 +29,12 @@ def test_postgres_has_healthcheck_and_volume() -> None:
 def test_all_published_ports_are_loopback_only() -> None:
     compose = _compose()
     ports: list[str] = []
-    for svc_name, svc in compose["services"].items():
-        if svc_name == "api":
-            continue  # API is intentionally exposed for local development/Tailscale access
+    for svc in compose["services"].values():
         ports.extend(svc.get("ports", []))
     assert ports, "expected at least one published port"
     assert all(str(p).startswith("127.0.0.1:") for p in ports), f"non-loopback port: {ports}"
+    assert "127.0.0.1:5432:5432" in ports
+    assert "127.0.0.1:2575:2575" in ports
 
 
 def test_password_is_required_not_defaulted() -> None:

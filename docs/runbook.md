@@ -60,21 +60,3 @@ Console degraded banner → `make ps` → `docker compose logs <service>` → pl
 ## Federated sign-in (OIDC)
 
 Set provider client id/secret pairs in `.env` (see `.env.example`); a provider with empty credentials is not offered. Register callback URLs as `<base>/auth/<provider>/callback`. `SECRET_KEY` signs the transient Authlib state cookie; use a strong random value outside the lab.
-
-## Web Console
-
-Run the web console (FastAPI + htmx) to interact with the pipeline via browser:
-
-```bash
-make api-up
-```
-
-Then open http://127.0.0.1:8000 in your browser. The console provides:
-
-- Dashboard: view counts per medallion layer
-- Simulator: trigger synthetic HL7 message generation
-- Findings: browse DQA findings with lineage links
-- Lineage: trace a message through raw → staging → core → FHIR
-- FHIR Browse: view published FHIR resources
-
-The API service runs on loopback only (127.0.0.1:8000) and requires authentication via local or OIDC login.

@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-drill up down ps logs feed gate gate-all promote publish pipeline dagster-up web api api-up
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote publish pipeline dagster-up  web
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -116,32 +116,3 @@ dagster-up: ## Start Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
 
 web: ## Run the web console on 127.0.0.1:8000
 	@uv run python -m hios.web
-
-api: ## Build and run the web console API service
-	@docker compose up -d api
-
-api-up: ## Rebuild and restart the API service
-	@docker compose up -d --build api
-	@echo "Console available at http://127.0.0.1:8000"
-
-db-backup: ## Backup hios and hios_test databases to backups/
-	@mkdir -p backups
-	@docker compose exec -T postgres sh -c 'pg_dump -U "$$POSTGRES_USER" hios' > backups/hios.sql
-	@docker compose exec -T postgres sh -c 'if [ "$$(psql -U "$$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='\''hios_test'\''")" = "1" ]; then pg_dump -U "$$POSTGRES_USER" hios_test; else echo "-- hios_test database does not exist; skipping dump"; fi' > backups/hios_test.sql
-	@echo "Backups created in backups/"
-
-db-restore: ## Restore hios and hios_test databases from backups/
-	@test -f backups/hios.sql || { echo "backups/hios.sql not found"; exit 1; }
-	@docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS hios;"'
-	@docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS hios_test;"'
-	@docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE hios;"'
-	@docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d postgres -c "CREATE DATABASE hios_test;"'
-	@docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d hios' < backups/hios.sql
-	@docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d hios_test' < backups/hios_test.sql
-	@echo "Databases restored."
-
-db-drill: db-backup db-restore ## Run backup/restore drill and verify counts
-	@echo "=== Verifying hios ==="
-	@docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d hios -c "SELECT count(*) FROM raw.ingest_message;"'
-	@echo "=== Verifying hios_test ==="
-	@docker compose exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d hios_test -c "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='\''raw'\'' AND table_name='\''ingest_message'\'') AS table_exists;"'

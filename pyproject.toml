@@ -13,7 +13,6 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
-
 dependencies = [
   "fastapi>=0.165.0,<0.166",
   "uvicorn[standard]>=0.54.0,<0.55",
@@ -24,11 +23,11 @@ dependencies = [
   "pydantic-settings>=2.16.3,<3",
   "dagster>=1.10,<2",
   "argon2-cffi>=25.1,<26",
-  "itsdangerous>=2.2,<3",
-  "authlib>=1.6,<2",
-  "jinja2>=3.1,<4",
-  "python-multipart>=0.0.34,<0.1",
 ]
+
+[project.urls]
+Repository = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator"
+Issues = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/issues"
 
 [dependency-groups]
 dev = [
@@ -40,11 +39,12 @@ dev = [
   "pre-commit>=4.6,<5",
   "pyyaml>=6.0.4,<7",
   "dagster-webserver>=1.10,<2",
+  "authlib>=1.6,<2",
+  "fastapi>=0.165,<0.166",
+  "jinja2>=3.1,<4",
+  "python-multipart>=0.0.34,<0.1",
+  "itsdangerous>=2.2,<3",
 ]
-
-[project.urls]
-Repository = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator"
-Issues = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/issues"
 
 [build-system]
 requires = ["hatchling>=1.33.0,<1.34"]
