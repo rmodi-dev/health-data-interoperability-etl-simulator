@@ -17,6 +17,7 @@ RUNTIME_REQUIRED = frozenset(
         "jinja2",
         "python-multipart",
         "itsdangerous",
+        "httpx2",
         "authlib",
         "argon2-cffi",
         "sqlalchemy",

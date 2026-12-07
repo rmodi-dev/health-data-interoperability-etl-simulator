@@ -27,6 +27,7 @@ dependencies = [
   "jinja2>=3.1,<4",
   "python-multipart>=0.0.34,<0.1",
   "itsdangerous>=2.2,<3",
+  "httpx2>=0.1.0",
 ]
 
 [project.urls]
@@ -37,7 +38,6 @@ Issues = "https://github.com/rmodi-dev/health-data-interoperability-etl-simulato
 dev = [
   "pytest>=9.2.0,<10",
   "pytest-cov>=7.1.0,<8",
-  "httpx2>=0.1.0",
   "ruff>=0.17.6,<0.18",
   "pyright>=1.1.414,<1.2",
   "pre-commit>=4.6,<5",
