@@ -61,3 +61,7 @@ Console degraded banner → `make ps` → `docker compose logs <service>` → pl
 ## Federated sign-in (OIDC)
 
 Set provider client id/secret pairs in `.env` (see `.env.example`); a provider with empty credentials is not offered. Register callback URLs as `<base>/auth/<provider>/callback`. `SECRET_KEY` signs the transient Authlib state cookie; use a strong random value outside the lab.
+
+## Console operator actions
+
+Operators and admins can send a synthetic batch and run gate, promote, publish from the dashboard; both are CSRF-protected and audited. Run history lives in the Dagster UI (`make dagster-up`, 127.0.0.1:3000), linked from the dashboard.

@@ -63,6 +63,8 @@ services:
       POSTGRES_HOST: postgres
       API_HOST: 0.0.0.0
       API_PORT: "8000"
+      MLLP_HOST: mllp
+      MLLP_PORT: 2575
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

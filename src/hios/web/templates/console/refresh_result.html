@@ -1,0 +1,3 @@
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
+<p>gated={{ gated.gated }} passed={{ gated.passed }} quarantined={{ gated.quarantined }}; promoted={{ curated.created }}; published={{ published.created }}.</p>
+{% endif %}
