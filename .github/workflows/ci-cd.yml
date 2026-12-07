@@ -73,6 +73,9 @@ jobs:
           POSTGRES_USER: hios
         run: uv run pytest -q
 
+      - name: Production import smoke (no-dev)
+        run: uv run --no-dev --frozen python -c "from hios.web.app import create_app; create_app(); print('prod-import-ok')"
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: lint-and-test
