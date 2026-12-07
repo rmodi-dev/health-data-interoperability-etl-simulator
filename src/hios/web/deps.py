@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from fastapi import HTTPException, Request, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session, sessionmaker
 
 from hios.auth.models import AppUser
 from hios.auth.service import require_role as _require_role
+from hios.db.session import build_engine, build_session_factory
 from hios.web.csrf import CSRF_COOKIE, new_csrf_token
 
 SESSION_COOKIE = "hios_session"
@@ -67,3 +69,16 @@ def render(request: Request, name: str, *, status_code: int = 200, **context: ob
         path="/",
     )
     return response
+
+
+def session_factory(request: Request) -> sessionmaker[Session]:
+    """The app's session factory, built on first use and cached.
+
+    Construction stays credential-free so the app can be created (and /healthz
+    served) without a database; the first request that needs one builds it.
+    """
+    factory = getattr(request.app.state, "session_factory", None)
+    if factory is None:
+        factory = build_session_factory(build_engine())
+        request.app.state.session_factory = factory
+    return factory

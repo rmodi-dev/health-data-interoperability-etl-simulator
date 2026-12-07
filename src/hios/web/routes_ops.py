@@ -13,13 +13,13 @@ from hios.fhir.r4b import publish_core
 from hios.simulator.client import send_batch
 from hios.simulator.generator import generate_batch
 from hios.web.csrf import validate_csrf
-from hios.web.deps import render, require_role
+from hios.web.deps import render, require_role, session_factory
 
 router = APIRouter(prefix="/console")
 
 
 def _factory(request: Request):
-    return request.app.state.session_factory
+    return session_factory(request)
 
 
 @router.post("/simulator")

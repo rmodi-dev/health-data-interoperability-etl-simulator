@@ -13,8 +13,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from hios.auth.oidc import build_oauth
 from hios.auth.service import resolve_session
-from hios.db.session import build_engine, build_session_factory, session_scope
+from hios.db.session import session_scope
 from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
+from hios.web.deps import session_factory as get_session_factory
 from hios.web.routes_auth import router as auth_router
 from hios.web.routes_console import router as console_router
 from hios.web.routes_oidc import router as oidc_router
@@ -29,6 +30,8 @@ def create_app(
 ) -> FastAPI:
     settings = WebSettings()
     app = FastAPI(title="HIOS console", docs_url=None, redoc_url=None)
+    # May be None: construction must not require DB credentials. The first request
+    # that needs a session builds and caches the factory via deps.session_factory.
     app.state.session_factory = session_factory
     app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
     app.state.templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
@@ -48,11 +51,7 @@ def create_app(
         request.state.user = None
         token = request.cookies.get(SESSION_COOKIE)
         if token:
-            factory = request.app.state.session_factory
-            if factory is None:
-                factory = build_session_factory(build_engine())
-                request.app.state.session_factory = factory
-            with session_scope(factory) as session:
+            with session_scope(get_session_factory(request)) as session:
                 request.state.user = resolve_session(session, token)
         return await call_next(request)
 

@@ -10,13 +10,13 @@ from fastapi.responses import RedirectResponse
 
 from hios.db.session import session_scope
 from hios.web import queries
-from hios.web.deps import current_user, render
+from hios.web.deps import current_user, render, session_factory
 
 router = APIRouter(prefix="/console")
 
 
 def _factory(request: Request):
-    return request.app.state.session_factory
+    return session_factory(request)
 
 
 def _signed_in(request: Request) -> bool:

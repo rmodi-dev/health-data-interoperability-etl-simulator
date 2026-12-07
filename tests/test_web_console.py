@@ -49,8 +49,7 @@ def seeded(pg_engine) -> Iterator[tuple[TestClient, str]]:
         user = register_user(session, email="console@example.org", password="pw-c")
         _row, raw = create_session(session, user)
         result_id = str(session.execute(select(LabResult.id)).scalar_one())
-    app = create_app(session_factory=factory)
-    with TestClient(app) as client:
+    with TestClient(create_app(session_factory=factory)) as client:
         client.cookies.set("hios_session", raw)
         yield client, result_id
 

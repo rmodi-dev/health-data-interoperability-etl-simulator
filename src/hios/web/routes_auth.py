@@ -14,13 +14,13 @@ from hios.auth.service import (
 )
 from hios.db.session import session_scope
 from hios.web.csrf import validate_csrf
-from hios.web.deps import clear_session_cookie, render, set_session_cookie
+from hios.web.deps import clear_session_cookie, render, session_factory, set_session_cookie
 
 router = APIRouter()
 
 
 def _factory(request: Request):
-    return request.app.state.session_factory
+    return session_factory(request)
 
 
 @router.get("/register")

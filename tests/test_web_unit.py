@@ -32,6 +32,11 @@ def test_expected_routes_respond() -> None:
         assert client.get("/admin/ping").status_code == 401
 
 
+def test_create_app_needs_no_database_credentials() -> None:
+    app = create_app()
+    assert app.state.session_factory is None  # built on first DB use, not at construction
+
+
 def test_csrf_tokens_unique() -> None:
     assert new_csrf_token() != new_csrf_token()
 
