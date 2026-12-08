@@ -1,0 +1,8 @@
+# Dagster instance configuration for the lab VM.
+#
+# `make dagster-up` copies this file to .dagster_home/dagster.yaml (gitignored) so
+# Dagster stops warning about a missing instance config. Empty configuration means
+# local SQLite-backed run/event/schedule storage under DAGSTER_HOME, which is what
+# the lab wants: run history survives restarts and the console can read it.
+#
+# Telemetry is deliberately left at its default (enabled).

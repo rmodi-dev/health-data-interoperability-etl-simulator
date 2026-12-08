@@ -74,8 +74,20 @@ and the Dagster UI on a second port: `sudo tailscale serve --bg --https=8443 htt
 console's Dagster link works from remote browsers; the api container reads run history from
 `DAGSTER_GRAPHQL_URL` (compose points it at the host gateway).
 
-OIDC buttons appear on /login only for providers with credentials. Register one OAuth app per
-provider with redirect URI `https://<host>.ts.net/auth/<provider>/callback` (Google: Cloud Console
-OAuth client, Web application; Microsoft: Entra app registration, Web; GitHub: OAuth App), then set
-the six `*_CLIENT_ID` / `*_CLIENT_SECRET` values in `.env` and `make web-up`. The browser reaches the
-ts.net callback over the tailnet; the VM exchanges the code server-side over its internet route.
+Federated sign-in buttons appear on `/login` only for providers whose credentials are present.
+Create one OAuth application per provider, each with redirect URI
+`https://<host>.ts.net/auth/<provider>/callback`, then set these six variables in `.env`:
+
+| Variable | Where it comes from |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | Google Cloud Console → OAuth client ID (Web application) |
+| `GOOGLE_CLIENT_SECRET` | same OAuth client |
+| `MICROSOFT_CLIENT_ID` | Microsoft Entra → App registration → Application (client) ID |
+| `MICROSOFT_CLIENT_SECRET` | same app → Certificates & secrets → client secret value |
+| `GITHUB_CLIENT_ID` | GitHub → Settings → Developer settings → OAuth Apps |
+| `GITHUB_CLIENT_SECRET` | same OAuth App → generated client secret |
+
+Leave a pair empty to hide that provider. After editing `.env`, run `make web-up`. The browser
+reaches the ts.net callback over the tailnet; the VM exchanges the code server-side over its
+internet route. `SECRET_KEY` signs the transient Authlib state cookie — use a strong random value
+outside the lab.

@@ -43,6 +43,7 @@ dev = [
   "pre-commit>=4.6,<5",
   "pyyaml>=6.0.4,<7",
   "dagster-webserver>=1.10,<2",
+  "dagster-dg-cli>=1.13,<2",
 ]
 
 [build-system]
@@ -57,6 +58,16 @@ packages = ["src/hios"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src/hios", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.dg]
+directory_type = "project"
+
+[tool.dg.project]
+root_module = "hios"
+defs_module = "hios.pipeline"
+code_location_target_module = "hios.pipeline.assets"
+code_location_name = "hios"
+registry_modules = []
 
 [tool.ruff]
 line-length = 100

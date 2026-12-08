@@ -112,7 +112,8 @@ pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish
 
 dagster-up: ## Start Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
 	@mkdir -p .dagster_home
-	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dagster dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
+	@test -f .dagster_home/dagster.yaml || cp deploy/dagster.yaml .dagster_home/dagster.yaml
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dg dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
 
 web: ## Run the web console on 127.0.0.1:8000
 	@uv run python -m hios.web
