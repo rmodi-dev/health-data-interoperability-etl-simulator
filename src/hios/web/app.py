@@ -35,7 +35,11 @@ def create_app(
     # that needs a session builds and caches the factory via deps.session_factory.
     app.state.session_factory = session_factory
     app.state.public_base_url = settings.public_base_url
-    app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
+    app.state.oauth = (
+        oauth
+        if oauth is not None
+        else build_oauth(settings.oauth_clients(), microsoft_tenant=settings.microsoft_tenant_id)
+    )
     app.state.oidc_providers = [
         {"name": name, "label": PROVIDER_LABELS[name]}
         for name in ("google", "microsoft", "github")

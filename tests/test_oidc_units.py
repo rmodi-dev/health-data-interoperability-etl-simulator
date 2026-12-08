@@ -2,7 +2,7 @@
 
 import pytest
 
-from hios.auth.oidc import build_oauth, extract_identity
+from hios.auth.oidc import build_oauth, extract_identity, microsoft_metadata_url
 
 
 def test_google_extraction() -> None:
@@ -62,3 +62,18 @@ def test_registry_registers_configured_providers() -> None:
     assert hasattr(oauth, "google")
     assert hasattr(oauth, "github")
     assert not hasattr(oauth, "microsoft")
+
+
+def test_microsoft_metadata_url_default_is_common() -> None:
+    assert microsoft_metadata_url("common") == (
+        "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration"
+    )
+
+
+def test_microsoft_metadata_url_uses_configured_tenant() -> None:
+    assert microsoft_metadata_url("consumers") == (
+        "https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration"
+    )
+    assert "9188040d-6c67-4c5b-b112-36a304b66dad" in microsoft_metadata_url(
+        "9188040d-6c67-4c5b-b112-36a304b66dad"
+    )

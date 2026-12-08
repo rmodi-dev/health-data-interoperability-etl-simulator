@@ -4,6 +4,11 @@ Google and Microsoft are OIDC (discovery via server_metadata_url); GitHub is
 OAuth2 (no id_token) so identity comes from /user and /user/emails. State and
 PKCE are handled by Authlib's Starlette integration (transient signed-cookie
 state); the durable login session is our server-side AppSession.
+
+Microsoft's /common discovery document publishes a templated issuer
+(".../{tenantid}/v2.0"), which cannot match a token's concrete iss claim.
+A concrete tenant must therefore be configured: "consumers" for personal
+Microsoft accounts, or a directory (tenant) ID for work/school accounts.
 """
 
 from __future__ import annotations
@@ -16,9 +21,11 @@ from authlib.integrations.starlette_client import OAuth
 PROVIDER_LABELS = {"google": "Google", "microsoft": "Microsoft", "github": "GitHub"}
 
 GOOGLE_METADATA = "https://accounts.google.com/.well-known/openid-configuration"
-MICROSOFT_METADATA = (
-    "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration"
-)
+
+
+def microsoft_metadata_url(tenant: str) -> str:
+    """Discovery URL for a Microsoft tenant ("common", "consumers", or a tenant ID)."""
+    return f"https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +37,7 @@ class OidcIdentity:
     display_name: str | None
 
 
-def build_oauth(clients: dict[str, tuple[str, str]]) -> OAuth:
+def build_oauth(clients: dict[str, tuple[str, str]], *, microsoft_tenant: str = "common") -> OAuth:
     """Register only the providers that have credentials configured."""
     oauth = OAuth()
     if "google" in clients:
@@ -48,7 +55,7 @@ def build_oauth(clients: dict[str, tuple[str, str]]) -> OAuth:
             name="microsoft",
             client_id=cid,
             client_secret=secret,
-            server_metadata_url=MICROSOFT_METADATA,
+            server_metadata_url=microsoft_metadata_url(microsoft_tenant),
             client_kwargs={"scope": "openid email profile"},
         )
     if "github" in clients:

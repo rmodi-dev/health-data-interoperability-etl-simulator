@@ -123,3 +123,20 @@ does not apply here; it only works with systemd-timesyncd.
 Deferred (after the initial plan): an authenticated, websocket-aware reverse proxy for the
 Dagster UI so the deep UI can ride the console session. Until then the deep UI stays
 loopback-bound and reaches remote reviewers via `ssh -N -L 3000:127.0.0.1:3000 hios@<vm>`.
+
+## Microsoft account types and the issuer claim
+
+Microsoft's `/common/v2.0` discovery document publishes `"issuer":
+"https://login.microsoftonline.com/{tenantid}/v2.0"` — a template. Authlib compares the
+ID token's `iss` claim to that string literally, so sign-in fails with
+`InvalidClaimError: Invalid claim: 'iss'`. Set `MICROSOFT_TENANT_ID` in `.env` to a concrete
+tenant so discovery returns a concrete issuer:
+
+- `consumers` — personal Microsoft accounts (Outlook/Hotmail/Live). Discovery issuer is
+  `https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0`.
+- your **Directory (tenant) ID** (Entra → App registration → Overview) — work/school
+  accounts in that directory.
+
+The tenant must also be permitted by the app registration's *Supported account types*.
+Run `make web-up` after editing `.env`. Provider failures now render a message on the
+sign-in page and log the full traceback to `docker compose logs api`.

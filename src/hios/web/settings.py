@@ -4,6 +4,7 @@ Additive BaseSettings reading .env; a provider with empty id/secret is disabled.
 SECRET_KEY signs the transient Authlib state cookie (set a strong value outside the lab).
 PUBLIC_BASE_URL is the URL browsers use; OIDC redirect_uri is built from it so it
 matches provider-registered callbacks exactly, independent of proxy headers.
+MICROSOFT_TENANT_ID must be concrete ("consumers" or a tenant ID) for iss validation.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ class WebSettings(BaseSettings):
     google_client_secret: SecretStr = SecretStr("")
     microsoft_client_id: str = ""
     microsoft_client_secret: SecretStr = SecretStr("")
+    microsoft_tenant_id: str = "common"
     github_client_id: str = ""
     github_client_secret: SecretStr = SecretStr("")
     dagster_ui_url: str = "http://127.0.0.1:3000"
