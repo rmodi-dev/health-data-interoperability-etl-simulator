@@ -66,6 +66,7 @@ services:
       MLLP_HOST: mllp
       MLLP_PORT: 2575
       DAGSTER_GRAPHQL_URL: http://host.docker.internal:3000/graphql
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

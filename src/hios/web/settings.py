@@ -2,6 +2,8 @@
 
 Additive BaseSettings reading .env; a provider with empty id/secret is disabled.
 SECRET_KEY signs the transient Authlib state cookie (set a strong value outside the lab).
+PUBLIC_BASE_URL is the URL browsers use; OIDC redirect_uri is built from it so it
+matches provider-registered callbacks exactly, independent of proxy headers.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ class WebSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     secret_key: SecretStr = SecretStr("dev-only-change-me")
+    public_base_url: str = ""
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
     microsoft_client_id: str = ""

@@ -17,13 +17,19 @@ def _client(request: Request, provider: str):
     return getattr(request.app.state.oauth, provider, None)
 
 
+def _redirect_uri(request: Request, provider: str) -> str:
+    base = getattr(request.app.state, "public_base_url", "")
+    if base:
+        return f"{base.rstrip('/')}/auth/{provider}/callback"
+    return str(request.url_for("oidc_callback", provider=provider))
+
+
 @router.get("/{provider}/login")
 async def oidc_login(request: Request, provider: str):
     client = _client(request, provider)
     if client is None:
         return render(request, "login.html", error="Provider not configured.", status_code=404)
-    redirect_uri = str(request.url_for("oidc_callback", provider=provider))
-    return await client.authorize_redirect(request, redirect_uri)
+    return await client.authorize_redirect(request, _redirect_uri(request, provider))
 
 
 @router.get("/{provider}/callback")

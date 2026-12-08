@@ -68,11 +68,10 @@ Operators and admins can send a synthetic batch and run gate, promote, publish f
 
 ## Remote GUI review and federated sign-in
 
-Serve the console tailnet-only: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8000`,
-and the Dagster UI on a second port: `sudo tailscale serve --bg --https=8443 http://127.0.0.1:3000`
-(with `make dagster-up` running). Set `DAGSTER_UI_URL=https://<host>.ts.net:8443` in `.env` so the
-console's Dagster link works from remote browsers; the api container reads run history from
-`DAGSTER_GRAPHQL_URL` (compose points it at the host gateway).
+Serve the console tailnet-only: `sudo tailscale serve --bg --https=443 http://127.0.0.1:8000`.
+Set `PUBLIC_BASE_URL=https://<host>.ts.net` in `.env` (the URL browsers use); OIDC `redirect_uri`
+values are built from it so they match the provider-registered callbacks exactly, independent of
+proxy headers. Run `make web-up` after editing `.env`.
 
 Federated sign-in buttons appear on `/login` only for providers whose credentials are present.
 Create one OAuth application per provider, each with redirect URI
@@ -87,7 +86,17 @@ Create one OAuth application per provider, each with redirect URI
 | `GITHUB_CLIENT_ID` | GitHub → Settings → Developer settings → OAuth Apps |
 | `GITHUB_CLIENT_SECRET` | same OAuth App → generated client secret |
 
-Leave a pair empty to hide that provider. After editing `.env`, run `make web-up`. The browser
-reaches the ts.net callback over the tailnet; the VM exchanges the code server-side over its
-internet route. `SECRET_KEY` signs the transient Authlib state cookie — use a strong random value
-outside the lab.
+Leave a pair empty to hide that provider. The browser reaches the ts.net callback over the
+tailnet; the VM exchanges the code server-side over its internet route. `SECRET_KEY` signs the
+transient Authlib state cookie — use a strong random value outside the lab.
+
+### Dagster UI exposure policy
+
+The Dagster webserver (OSS) has **no authentication of its own**; signing out of the console does
+not and cannot gate it. While `tailscale serve --https=8443` is active, anyone on the tailnet can
+open it. Default posture: keep it un-served (`sudo tailscale serve --https=8443 off`) and reach it
+only through an SSH forward (`ssh -N -L 3000:127.0.0.1:3000 hios@<vm>`), with
+`DAGSTER_UI_URL=http://127.0.0.1:3000`. The console's `/console/runs` page reads run history
+server-side over GraphQL and therefore works remotely without exposing Dagster. If you
+deliberately re-enable the 8443 Serve for a demo, treat the Dagster UI as tailnet-public for that
+window and turn it off afterwards.

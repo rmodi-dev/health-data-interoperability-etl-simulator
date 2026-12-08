@@ -33,6 +33,7 @@ def create_app(
     # May be None: construction must not require DB credentials. The first request
     # that needs a session builds and caches the factory via deps.session_factory.
     app.state.session_factory = session_factory
+    app.state.public_base_url = settings.public_base_url
     app.state.oauth = oauth if oauth is not None else build_oauth(settings.oauth_clients())
     app.state.oidc_providers = [
         {"name": name, "label": PROVIDER_LABELS[name]}
