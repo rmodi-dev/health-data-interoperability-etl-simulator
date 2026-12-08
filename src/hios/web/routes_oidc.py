@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from hios.auth.oidc import extract_identity
 from hios.auth.service import AuthError, create_session, upsert_oidc_user
 from hios.db.session import session_scope
-from hios.web.deps import render, set_session_cookie
+from hios.web.deps import render, session_factory, set_session_cookie
 
 router = APIRouter(prefix="/auth")
 
@@ -46,7 +46,7 @@ async def oidc_callback(request: Request, provider: str):
         payload = token.get("userinfo") or {}
     try:
         identity = extract_identity(provider, payload)
-        with session_scope(request.app.state.session_factory) as session:
+        with session_scope(session_factory(request)) as session:
             user_row = upsert_oidc_user(session, identity=identity)
             _sess, raw = create_session(session, user_row)
     except AuthError as exc:
