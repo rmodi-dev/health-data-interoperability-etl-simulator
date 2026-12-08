@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Users · HIOS{% endblock %}
+{% block content %}
+<h1>User management</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<table>
+  <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+  <tbody>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.email }}</td>
+      <td>{{ u.display_name }}</td>
+      <td>{{ u.role }}</td>
+      <td>{{ "yes" if u.is_active else "no" }}</td>
+      <td>{{ u.created[:10] }}</td>
+      <td>
+        <form method="post" action="/console/users/{{ u.id }}/role" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <select name="role">
+            {% for r in ["viewer", "operator", "admin"] %}
+            <option value="{{ r }}" {% if r == u.role %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit">Set role</button>
+        </form>
+        <form method="post" action="/console/users/{{ u.id }}/active" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <input type="hidden" name="active" value="{{ 'false' if u.is_active else 'true' }}">
+          <button type="submit">{{ "Deactivate" if u.is_active else "Activate" }}</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p>You cannot change your own role or active status. Deactivated accounts cannot sign in, and their existing sessions stop working immediately. All changes are audited.</p>
+{% endblock %}

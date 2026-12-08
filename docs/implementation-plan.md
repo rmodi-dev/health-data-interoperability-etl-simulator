@@ -38,3 +38,7 @@ GUI-first (ADR 0003). The console is the product surface; CLI/Make are secondary
 ## Honesty policy
 
 Synthetic data everywhere, labelled as such. No benchmark, uptime or throughput claim without a captured artifact. Known defects documented with cause and fix status.
+
+## Deferred additions (after the initial plan)
+
+- Authenticated reverse proxy for the Dagster UI (console-session-gated, websocket-aware), replacing the SSH-forward workaround for remote deep-UI access. Approved in principle 2026-12-08; to be scheduled after Stage 11.

@@ -14,6 +14,7 @@
     {% if user %}
       <a href="/console">Console</a>
       <a href="/console/runs">Runs</a>
+      {% if user.role == "admin" %}<a href="/console/users">Users</a>{% endif %}
       <span class="who">{{ user.email }} ({{ user.role }})</span>
       <form method="post" action="/logout" class="inline">
         <input type="hidden" name="csrf_token" value="{{ csrf }}">

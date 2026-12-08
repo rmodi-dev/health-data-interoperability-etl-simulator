@@ -16,6 +16,7 @@ from hios.auth.service import resolve_session
 from hios.db.session import session_scope
 from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
 from hios.web.deps import session_factory as get_session_factory
+from hios.web.routes_admin import router as admin_router
 from hios.web.routes_auth import router as auth_router
 from hios.web.routes_console import router as console_router
 from hios.web.routes_oidc import router as oidc_router
@@ -52,6 +53,7 @@ def create_app(
     app.include_router(oidc_router)
     app.include_router(console_router)
     app.include_router(ops_router)
+    app.include_router(admin_router)
 
     @app.middleware("http")
     async def load_session(request: Request, call_next):

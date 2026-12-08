@@ -100,3 +100,26 @@ only through an SSH forward (`ssh -N -L 3000:127.0.0.1:3000 hios@<vm>`), with
 server-side over GraphQL and therefore works remotely without exposing Dagster. If you
 deliberately re-enable the 8443 Serve for a demo, treat the Dagster UI as tailnet-public for that
 window and turn it off afterwards.
+
+## User management (admins)
+
+Bootstrap the first admin on the lab VM: `uv run python -m hios.auth bootstrap-admin`
+(prompts for email and password; creates the account as admin, or promotes an existing
+account — a supplied password is ignored when promoting). Admins manage accounts at
+`/console/users`: change role (viewer/operator/admin) or deactivate/reactivate. You cannot
+change your own role or active status, so at least one active admin always remains.
+Deactivation immediately invalidates the account's existing sessions. All changes are audited.
+
+Entra secret reminder: `MICROSOFT_CLIENT_SECRET` must be the secret's **Value** column (shown
+once at creation), not its **Secret ID**. Error AADSTS7000215 means the ID or a stale value was
+used; create a new client secret, copy the Value, update `.env`, and run `make web-up`.
+
+Google sign-in requires an accurate VM clock. The VM uses chrony, not systemd-timesyncd:
+if callbacks fail with "The token was issued in the future", check `chronyc tracking`
+("System time ... slow of NTP time") and step the clock with `sudo chronyc makestep`, then
+re-check `chronyc tracking` (the offset should be milliseconds). `timedatectl timesync-status`
+does not apply here; it only works with systemd-timesyncd.
+
+Deferred (after the initial plan): an authenticated, websocket-aware reverse proxy for the
+Dagster UI so the deep UI can ride the console session. Until then the deep UI stays
+loopback-bound and reaches remote reviewers via `ssh -N -L 3000:127.0.0.1:3000 hios@<vm>`.

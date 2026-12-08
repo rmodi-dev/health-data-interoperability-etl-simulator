@@ -160,3 +160,45 @@ def upsert_oidc_user(session: Session, *, identity: OidcIdentityInput) -> AppUse
     session.flush()
     record_audit(session, user.id, "oidc_login", f"provider={identity.provider}")
     return user
+
+
+def list_users(session: Session) -> list[AppUser]:
+    return list(session.execute(select(AppUser).order_by(AppUser.created_at)).scalars().all())
+
+
+def set_user_role(session: Session, *, actor: AppUser, user_id: uuid.UUID, role: str) -> AppUser:
+    """Change another account's role. Self-modification is refused so an active
+    admin always remains (every HTTP caller is an active admin)."""
+    if role not in ROLE_ORDER:
+        raise AuthError(f"unknown role {role!r}")
+    if actor.id == user_id:
+        raise AuthError("cannot change your own role")
+    target = session.get(AppUser, user_id)
+    if target is None:
+        raise LookupError(f"user {user_id} not found")
+    old = target.role
+    target.role = role
+    session.flush()
+    record_audit(session, actor.id, "role_change", f"user={target.email} {old}->{role}")
+    return target
+
+
+def set_user_active(
+    session: Session, *, actor: AppUser, user_id: uuid.UUID, active: bool
+) -> AppUser:
+    """Activate/deactivate another account. Deactivation immediately invalidates
+    the account's existing sessions (resolve_session checks is_active)."""
+    if actor.id == user_id:
+        raise AuthError("cannot change your own active status")
+    target = session.get(AppUser, user_id)
+    if target is None:
+        raise LookupError(f"user {user_id} not found")
+    target.is_active = active
+    session.flush()
+    record_audit(
+        session,
+        actor.id,
+        "user_activated" if active else "user_deactivated",
+        f"user={target.email}",
+    )
+    return target
