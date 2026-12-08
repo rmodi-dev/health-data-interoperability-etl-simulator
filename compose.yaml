@@ -59,26 +59,21 @@ services:
     image: hios-mllp
     command: ["uv", "run", "--no-sync", "python", "-m", "hios.web"]
     env_file: .env
+    network_mode: host
     environment:
-      POSTGRES_HOST: postgres
-      API_HOST: 0.0.0.0
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      API_HOST: 127.0.0.1
       API_PORT: "8000"
-      MLLP_HOST: mllp
+      MLLP_HOST: 127.0.0.1
       MLLP_PORT: 2575
-      DAGSTER_GRAPHQL_URL: http://host.docker.internal:3000/graphql
-      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "127.0.0.1:8000:8000"
+      DAGSTER_GRAPHQL_URL: http://127.0.0.1:3000/graphql
     depends_on:
       postgres:
         condition: service_healthy
       mllp:
         condition: service_started
     restart: unless-stopped
-    networks:
-      - hios-net
 
 volumes:
   pgdata:
