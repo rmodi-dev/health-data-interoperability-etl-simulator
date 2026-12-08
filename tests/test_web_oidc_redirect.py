@@ -25,7 +25,9 @@ def test_redirect_uri_uses_public_base_url(monkeypatch) -> None:
     assert cap.redirect_uri == "https://lab.example.ts.net/auth/google/callback"
 
 
-def test_redirect_uri_falls_back_to_request_base() -> None:
+def test_redirect_uri_falls_back_to_request_base(monkeypatch) -> None:
+    # Pin the setting empty so a lab .env with PUBLIC_BASE_URL cannot flip this test.
+    monkeypatch.setenv("PUBLIC_BASE_URL", "")
     cap = CaptureClient()
     with TestClient(create_app(oauth=SimpleNamespace(google=cap))) as client:
         client.get("/auth/google/login", follow_redirects=False)

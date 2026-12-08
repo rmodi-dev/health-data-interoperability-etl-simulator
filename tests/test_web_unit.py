@@ -47,7 +47,8 @@ def test_login_shows_configured_provider_buttons() -> None:
 
 
 def test_login_hides_buttons_when_unconfigured() -> None:
-    with TestClient(create_app()) as client:
+    # Explicit empty registry: the assertion must not depend on ambient .env credentials.
+    with TestClient(create_app(oauth=SimpleNamespace())) as client:
         assert "Sign in with" not in client.get("/login").text
 
 
