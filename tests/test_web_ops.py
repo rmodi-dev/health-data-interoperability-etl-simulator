@@ -1,4 +1,4 @@
-"""Acceptance tests: operator trigger + refresh fragments (MLLP send faked)."""
+"""Acceptance tests: operations page, operator trigger + refresh fragments (MLLP send faked)."""
 
 from collections.abc import Iterator
 
@@ -41,6 +41,30 @@ def op_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
         client.cookies.set("hios_session", raw)
         client.get("/console")
         yield client
+
+
+def test_operations_page_for_operator(op_client: TestClient) -> None:
+    r = op_client.get("/console/operations")
+    assert r.status_code == 200
+    assert "Send batch" in r.text
+    assert "Gate, promote, publish" in r.text
+
+
+def test_dashboard_has_no_operator_forms(op_client: TestClient) -> None:
+    r = op_client.get("/console")
+    assert r.status_code == 200
+    assert "Send batch" not in r.text
+    assert "/console/operations" in r.text
+
+
+def test_operations_page_forbidden_for_viewer(pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="view@example.org", password="pw-v", role="viewer")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        assert client.get("/console/operations").status_code == 403
 
 
 def test_simulator_trigger_reports_counts(op_client: TestClient) -> None:

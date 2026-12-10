@@ -22,6 +22,13 @@ def _factory(request: Request):
     return session_factory(request)
 
 
+@router.get("/operations")
+def operations(request: Request):
+    """Operator workbench: kept off the dashboard so reads and writes are separate."""
+    require_role(request, "operator")
+    return render(request, "console/operations.html")
+
+
 @router.post("/simulator")
 def simulator(
     request: Request,
