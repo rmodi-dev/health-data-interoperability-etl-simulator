@@ -32,19 +32,19 @@ docker compose exec -T postgres psql -U hios -d hios < backups/hios-<date>.sql
 
 ## Troubleshooting
 
-| Symptom | Likely cause | Action |
-|---|---|---|
-| `ConnectionRefusedError … 2575` or `service "postgres" is not running` | Stack is down (a previous gate ended in `make down`) | `make up`, then `make ps` |
-| Integration tests skip: "PostgreSQL not reachable" | Postgres container not running | `make db-up` or `make up` |
-| Feed raises mid-send | Listener-side exception or teardown reset | `docker compose logs mllp --tail 40`; client no longer masks teardown errors, so the traceback shows the real failure |
-| Counts higher than a gate predicts | Volume persists across `down`/`up`; earlier gates' rows remain | Compute expected counts including prior rows, or `make db-clean` for a pristine gate |
-| No guest IPv4 after provisioning | KVP reports late; bootstrap still running | Wait; or tailnet name; or Hyper-V console `ip -4 addr` |
-| Management IP unreachable right after bring-up | NIC is hot-added only after bootstrap confirmation (step 9/10) | Expected until step 9/10 completes |
-| Rebuilt seed does not reconfigure an existing VM | `instance-id` equals VM name; cloud-init runs once per instance | Provision the next free VM name |
-| `Start-VM` fails 0x80070005 after seed rebuild | Rebuilt VHDX lost the per-VM SID ACE | Scripts re-grant; if manual, `icacls` the VM SID |
-| PowerShell script dies on first ssh probe | Windows PowerShell 5.1 turns native stderr into terminating errors under EAP=Stop | Scripts wrap probes with an EAP guard; keep it when editing |
-| pre-commit "fix end of files"/"trailing whitespace" Failed on first pass | The hooks fixed real bytes (missing final newline, trailing spaces); that is their job | `git add -u`, re-run pre-commit, then commit |
-| SSH "Permission denied" right after a host restart | A reconnecting VPN/agent can change which keys the client offers or which host you reach | `ssh -vvv` and read the "Offering" lines; console break-glass remains the recovery path |
+| Symptom                                                                     | Likely cause                                                                             | Action                                                                                                                  |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `ConnectionRefusedError … 2575` or `service "postgres" is not running` | Stack is down (a previous gate ended in `make down`)                                   | `make up`, then `make ps`                                                                                           |
+| Integration tests skip: "PostgreSQL not reachable"                          | Postgres container not running                                                           | `make db-up` or `make up`                                                                                           |
+| Feed raises mid-send                                                        | Listener-side exception or teardown reset                                                | `docker compose logs mllp --tail 40`; client no longer masks teardown errors, so the traceback shows the real failure |
+| Counts higher than a gate predicts                                          | Volume persists across `down`/`up`; earlier gates' rows remain                       | Compute expected counts including prior rows, or `make db-clean` for a pristine gate                                  |
+| No guest IPv4 after provisioning                                            | KVP reports late; bootstrap still running                                                | Wait; or tailnet name; or Hyper-V console `ip -4 addr`                                                                |
+| Management IP unreachable right after bring-up                              | NIC is hot-added only after bootstrap confirmation (step 9/10)                           | Expected until step 9/10 completes                                                                                      |
+| Rebuilt seed does not reconfigure an existing VM                            | `instance-id` equals VM name; cloud-init runs once per instance                        | Provision the next free VM name                                                                                         |
+| `Start-VM` fails 0x80070005 after seed rebuild                            | Rebuilt VHDX lost the per-VM SID ACE                                                     | Scripts re-grant; if manual, `icacls` the VM SID                                                                      |
+| PowerShell script dies on first ssh probe                                   | Windows PowerShell 5.1 turns native stderr into terminating errors under EAP=Stop        | Scripts wrap probes with an EAP guard; keep it when editing                                                             |
+| pre-commit "fix end of files"/"trailing whitespace" Failed on first pass    | The hooks fixed real bytes (missing final newline, trailing spaces); that is their job   | `git add -u`, re-run pre-commit, then commit                                                                          |
+| SSH "Permission denied" right after a host restart                          | A reconnecting VPN/agent can change which keys the client offers or which host you reach | `ssh -vvv` and read the "Offering" lines; console break-glass remains the recovery path                               |
 
 ## VM platform reference
 
@@ -77,14 +77,14 @@ Federated sign-in buttons appear on `/login` only for providers whose credential
 Create one OAuth application per provider, each with redirect URI
 `https://<host>.ts.net/auth/<provider>/callback`, then set these six variables in `.env`:
 
-| Variable | Where it comes from |
-| --- | --- |
-| `GOOGLE_CLIENT_ID` | Google Cloud Console → OAuth client ID (Web application) |
-| `GOOGLE_CLIENT_SECRET` | same OAuth client |
-| `MICROSOFT_CLIENT_ID` | Microsoft Entra → App registration → Application (client) ID |
-| `MICROSOFT_CLIENT_SECRET` | same app → Certificates & secrets → client secret value |
-| `GITHUB_CLIENT_ID` | GitHub → Settings → Developer settings → OAuth Apps |
-| `GITHUB_CLIENT_SECRET` | same OAuth App → generated client secret |
+| Variable                    | Where it comes from                                            |
+| --------------------------- | -------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID`        | Google Cloud Console → OAuth client ID (Web application)      |
+| `GOOGLE_CLIENT_SECRET`    | same OAuth client                                              |
+| `MICROSOFT_CLIENT_ID`     | Microsoft Entra → App registration → Application (client) ID |
+| `MICROSOFT_CLIENT_SECRET` | same app → Certificates & secrets → client secret value      |
+| `GITHUB_CLIENT_ID`        | GitHub → Settings → Developer settings → OAuth Apps         |
+| `GITHUB_CLIENT_SECRET`    | same OAuth App → generated client secret                      |
 
 Leave a pair empty to hide that provider. The browser reaches the ts.net callback over the
 tailnet; the VM exchanges the code server-side over its internet route. `SECRET_KEY` signs the
@@ -126,8 +126,7 @@ loopback-bound and reaches remote reviewers via `ssh -N -L 3000:127.0.0.1:3000 h
 
 ## Microsoft account types and the issuer claim
 
-Microsoft's `/common/v2.0` discovery document publishes `"issuer":
-"https://login.microsoftonline.com/{tenantid}/v2.0"` — a template. Authlib compares the
+Microsoft's `/common/v2.0` discovery document publishes `"issuer": "https://login.microsoftonline.com/{tenantid}/v2.0"` — a template. Authlib compares the
 ID token's `iss` claim to that string literally, so sign-in fails with
 `InvalidClaimError: Invalid claim: 'iss'`. Set `MICROSOFT_TENANT_ID` in `.env` to a concrete
 tenant so discovery returns a concrete issuer:
@@ -140,3 +139,32 @@ tenant so discovery returns a concrete issuer:
 The tenant must also be permitted by the app registration's *Supported account types*.
 Run `make web-up` after editing `.env`. Provider failures now render a message on the
 sign-in page and log the full traceback to `docker compose logs api`.
+
+## Guest clock and federated sign-in
+
+OIDC ID tokens are validated against the guest clock (`iat`, 120-second leeway). If Google or
+Microsoft sign-in fails with "The token was issued in the future", the guest clock is behind —
+GitHub keeps working because plain OAuth2 has no ID token. Check and correct:
+
+```bash
+chronyc tracking | grep "System time"
+sudo chronyc makestep
+```
+
+Two host-side conditions cause large offsets on this Hyper-V lab and should stay fixed:
+
+- The Windows host clock must itself be synchronised (`w32tm /query /status` should not report
+  "not synchronized"); `w32tm /resync` corrects it.
+- The Hyper-V **Time Synchronization** integration service pushes host time into the guest and
+  conflicts with chrony. Keep it disabled for this VM so chrony is the sole authority:
+  `Disable-VMIntegrationService -VMName <vm> -Name "Time Synchronization"` (reverse with
+  `Enable-VMIntegrationService`).
+
+The guest carries `deploy/chrony-makestep.conf` as `/etc/chrony/conf.d/99-hios-makestep.conf`
+(`makestep 1 -1`), so any offset above one second is stepped rather than slewed — including after
+a host sleep/resume. Install it with:
+
+```bash
+sudo install -m 0644 deploy/chrony-makestep.conf /etc/chrony/conf.d/99-hios-makestep.conf
+sudo systemctl restart chrony
+```
