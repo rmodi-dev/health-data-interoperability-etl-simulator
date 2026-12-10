@@ -168,3 +168,30 @@ a host sleep/resume. Install it with:
 sudo install -m 0644 deploy/chrony-makestep.conf /etc/chrony/conf.d/99-hios-makestep.conf
 sudo systemctl restart chrony
 ```
+
+## Public demo hardening and exposure (Stage 9)
+
+Registration is **open** by decision (2026-12-10): visitors may self-register as `viewer`;
+the synthetic-data banner and the audit trail are the controls, and admins manage roles at
+`/console/users`. `POST /login` and `POST /register` are rate-limited to 10 attempts per
+5 minutes per client IP, per route (in-memory, per process; resets on restart). Rejections
+return 429 and log the key; they never write to the audit table. Client IPs rely on uvicorn
+honouring `X-Forwarded-For` from the loopback-connected tailscaled (host networking).
+
+Exposure is **Tailscale Funnel**, enabled per host:port — every route on the port becomes
+public, including `/register` and `/auth/*`. Enable only for a demo window, after the
+hardening gates are green:
+
+```bash
+    sudo tailscale funnel --bg --https=443 http://127.0.0.1:8000
+    tailscale funnel status
+```
+
+Return to tailnet-only afterwards:
+
+```bash
+    sudo tailscale funnel --https=443 off
+    sudo tailscale serve --bg --https=443 http://127.0.0.1:8000
+```
+
+The Dagster UI is never Funnel-exposed; it stays loopback-bound with the SSH-forward path.

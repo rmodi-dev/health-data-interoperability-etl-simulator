@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
@@ -16,11 +18,22 @@ from hios.db.session import session_scope
 from hios.web.csrf import validate_csrf
 from hios.web.deps import clear_session_cookie, render, session_factory, set_session_cookie
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
 
 
 def _factory(request: Request):
     return session_factory(request)
+
+
+def _rate_limited(request: Request, route: str) -> bool:
+    client = request.client.host if request.client else "unknown"
+    key = f"{route}:{client}"
+    if request.app.state.rate_limiter.allow(key):
+        return False
+    logger.warning("rate limit exceeded: %s", key)
+    return True
 
 
 @router.get("/register")
@@ -36,6 +49,13 @@ def register_submit(
     display_name: str = Form(""),
     csrf_token: str = Form(""),
 ):
+    if _rate_limited(request, "register"):
+        return render(
+            request,
+            "register.html",
+            error="Too many attempts. Please wait a few minutes.",
+            status_code=429,
+        )
     if not validate_csrf(request, csrf_token):
         return render(request, "register.html", error="Invalid CSRF token.", status_code=403)
     try:
@@ -66,6 +86,13 @@ def login_submit(
     password: str = Form(...),
     csrf_token: str = Form(""),
 ):
+    if _rate_limited(request, "login"):
+        return render(
+            request,
+            "login.html",
+            error="Too many attempts. Please wait a few minutes.",
+            status_code=429,
+        )
     if not validate_csrf(request, csrf_token):
         return render(request, "login.html", error="Invalid CSRF token.", status_code=403)
     with session_scope(_factory(request)) as session:

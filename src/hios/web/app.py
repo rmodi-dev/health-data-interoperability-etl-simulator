@@ -16,6 +16,7 @@ from hios.auth.service import resolve_session
 from hios.db.session import session_scope
 from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
 from hios.web.deps import session_factory as get_session_factory
+from hios.web.ratelimit import RateLimiter
 from hios.web.routes_admin import router as admin_router
 from hios.web.routes_auth import router as auth_router
 from hios.web.routes_console import router as console_router
@@ -34,6 +35,7 @@ def create_app(
     # May be None: construction must not require DB credentials. The first request
     # that needs a session builds and caches the factory via deps.session_factory.
     app.state.session_factory = session_factory
+    app.state.rate_limiter = RateLimiter()
     app.state.public_base_url = settings.public_base_url
     app.state.oauth = (
         oauth
