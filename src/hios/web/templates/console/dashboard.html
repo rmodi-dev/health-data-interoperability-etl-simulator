@@ -8,7 +8,7 @@
   <a href="/console/fhir">FHIR</a>
   <a href="/console/runs">Runs</a>
   {% if user.role in ["operator", "admin"] %}<a href="/console/operations">Operations</a>{% endif %}
-  <a href="{{ dagster_ui_url }}">Dagster UI</a>
+  {% if dagster_ui_url %}<a href="{{ dagster_ui_url }}">Dagster UI</a>{% endif %}
 </nav>
 <div id="summary" hx-get="/console/summary" hx-trigger="load, every 5s">
   {% include "console/summary.html" %}

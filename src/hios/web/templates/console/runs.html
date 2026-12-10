@@ -14,5 +14,7 @@
   </tbody>
 </table>
 {% endif %}
+{% if dagster_ui_url %}
 <p><a href="{{ dagster_ui_url }}">Open the Dagster UI</a> for logs and asset lineage.</p>
+{% endif %}
 {% endblock %}
