@@ -55,6 +55,8 @@ def nav_key(path: str) -> str:
         return "home"
     if path.startswith("/console/simulator"):
         return "simulator"
+    if path.startswith("/console/upload"):
+        return "upload"
     if path.startswith("/console/runs"):
         return "runs"
     if path.startswith("/admin/users"):

@@ -1,0 +1,176 @@
+"""Acceptance tests: HL7 file upload lands/stages/gates via the MLLP path (send faked)."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from hios.auth.models import AuditLog
+from hios.auth.service import create_session, register_user
+from hios.db.models import DqaFinding, IngestMessage
+from hios.db.repository import land_message, set_ingest_status, stage_result
+from hios.db.session import build_session_factory, session_scope
+from hios.ingest.hl7 import parse_oru_r01
+from hios.web import routes_upload
+from hios.web.app import create_app
+
+pytestmark = pytest.mark.integration
+
+
+def _oru(control: str, value: str = "13.5", obx: int = 1) -> str:
+    lines = [
+        f"MSH|^~\\&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|{control}|P|2.5.1",
+        "PID|1||MRN-4242^^^SYNTH^MR||SYNTHETIC^Promo||19800101|M",
+        f"OBR|1|ORD-{control}|FIL-{control}|718-7^Hemoglobin^LN|||20260101000000",
+        f"SPM|1|SPM-{control}^^^SYNTH",
+    ]
+    for i in range(1, obx + 1):
+        lines.append(
+            f"OBX|{i}|NM|718-7^Hemoglobin^LN||{value}|g/dL|12.0-16.0|N|||F||||20260101010000"
+        )
+    return "\r".join(lines) + "\r"
+
+
+@pytest.fixture
+def up_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
+    def fake_send(payloads, host, port):
+        factory = build_session_factory(pg_engine)
+        aa = ae = 0
+        for payload in payloads:
+            control = payload.split("\r")[0].split("|")[9]
+            try:
+                records = parse_oru_r01(payload)
+            except ValueError:
+                records = None
+            with session_scope(factory) as session:
+                landing = land_message(
+                    session,
+                    channel="hl7_mllp",
+                    source_system="SYNTH_LIS",
+                    external_control_id=control,
+                    payload=payload,
+                )
+                if records is None:
+                    set_ingest_status(session, landing.message.id, "parse_failed")
+                    ae += 1
+                else:
+                    for record in records:
+                        stage_result(session, landing.message.id, record)
+                    set_ingest_status(session, landing.message.id, "parsed")
+                    aa += 1
+        return {"aa": aa, "ae": ae}
+
+    monkeypatch.setattr(routes_upload, "send_batch", fake_send)
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="up@example.org", password="pw-up", role="operator")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        client.get("/console/upload")
+        yield client
+
+
+def _post(client: TestClient, content: str, name: str = "feed.hl7"):
+    return client.post(
+        "/console/upload",
+        files={"file": (name, content.encode(), "text/plain")},
+        data={"csrf_token": client.cookies["hios_csrf"]},
+    )
+
+
+def test_upload_lands_stages_gates(up_client: TestClient) -> None:
+    r = _post(up_client, _oru("UP-A", obx=2) + _oru("UP-B"))
+    assert r.status_code == 200
+    assert "2 message(s) sent" in r.text
+    assert "aa=2" in r.text
+    assert "New messages landed: 2" in r.text
+    assert "gated=3" in r.text
+
+
+def test_reupload_is_idempotent(up_client: TestClient) -> None:
+    content = _oru("UP-IDEM")
+    assert _post(up_client, content).status_code == 200
+    r = _post(up_client, content)
+    assert r.status_code == 200
+    assert "New messages landed: 0" in r.text
+    assert "Already landed: 1" in r.text
+
+
+def test_malformed_row_quarantined_with_findings(up_client: TestClient, pg_engine) -> None:
+    r = _post(up_client, _oru("UP-BAD", value="not-a-number"))
+    assert r.status_code == 200
+    assert "quarantined=1" in r.text
+    with session_scope(build_session_factory(pg_engine)) as session:
+        findings = session.execute(select(DqaFinding)).scalars().all()
+        assert findings
+
+
+def test_msh_only_message_lands_no_observations(up_client: TestClient, pg_engine) -> None:
+    # A well-formed MSH with no OBX parses successfully and stages nothing (ACK AA).
+    msh_only = "MSH|^~\\&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|UP-MSH|P|2.5.1\r"
+    r = _post(up_client, msh_only)
+    assert r.status_code == 200
+    assert "aa=1" in r.text
+    assert "New messages landed: 1" in r.text
+    assert "Parse failures: 0" in r.text
+    with session_scope(build_session_factory(pg_engine)) as session:
+        row = session.execute(
+            select(IngestMessage).where(IngestMessage.external_control_id == "UP-MSH")
+        ).scalar_one()
+        assert row.ingest_status == "parsed"
+
+
+def test_upload_requires_csrf(up_client: TestClient) -> None:
+    r = up_client.post("/console/upload", files={"file": ("f.hl7", _oru("UP-CSRF").encode())})
+    assert r.status_code == 403
+
+
+def test_upload_forbidden_for_viewer(pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="upview@example.org", password="pw-v", role="viewer")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        assert client.get("/console/upload").status_code == 403
+
+
+def test_upload_post_forbidden_for_viewer(pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="upview2@example.org", password="pw-v", role="viewer")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        client.get("/console")
+        r = client.post(
+            "/console/upload",
+            files={"file": ("f.hl7", _oru("UP-V").encode())},
+            data={"csrf_token": client.cookies["hios_csrf"]},
+        )
+        assert r.status_code == 403
+
+
+def test_empty_file_rejected(up_client: TestClient) -> None:
+    r = _post(up_client, "")
+    assert r.status_code == 422
+    assert "empty" in r.text
+
+
+def test_oversize_file_rejected(up_client: TestClient) -> None:
+    r = _post(up_client, "x" * (1024 * 1024 + 1))
+    assert r.status_code == 422
+    assert "KiB limit" in r.text
+
+
+def test_upload_writes_audit(up_client: TestClient, pg_engine) -> None:
+    _post(up_client, _oru("UP-AUDIT"), name="audit.hl7")
+    with session_scope(build_session_factory(pg_engine)) as session:
+        rows = (
+            session.execute(select(AuditLog).where(AuditLog.action == "file_upload"))
+            .scalars()
+            .all()
+        )
+        assert any("name=audit.hl7" in (r.detail or "") for r in rows)

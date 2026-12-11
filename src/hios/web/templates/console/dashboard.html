@@ -10,6 +10,7 @@
 {% endif %}
 <nav>
   {% if user.role in ["operator", "admin"] %}<a href="/console/simulator">Simulator</a>{% endif %}
+  {% if user.role in ["operator", "admin"] %}<a href="/console/upload">Upload</a>{% endif %}
   <a href="/console/findings">Findings</a>
   <a href="/console/results">Results</a>
   <a href="/console/fhir">FHIR</a>

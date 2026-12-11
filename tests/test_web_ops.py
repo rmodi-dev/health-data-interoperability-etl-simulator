@@ -144,3 +144,8 @@ def test_simulator_nav_is_active(op_client: TestClient) -> None:
 def test_dashboard_nav_is_active(op_client: TestClient) -> None:
     r = op_client.get("/console")
     assert '<a href="/console" class="active" aria-current="page">' in r.text
+
+
+def test_upload_nav_is_active(op_client: TestClient) -> None:
+    r = op_client.get("/console/upload")
+    assert '<a href="/console/upload" class="active" aria-current="page">' in r.text

@@ -19,6 +19,7 @@ CONSOLE_PATHS = [
     "/console/results/00000000-0000-0000-0000-000000000000",
     "/console/fhir/Observation/abc",
     "/console/simulator",
+    "/console/upload",
     "/admin/users",
 ]
 

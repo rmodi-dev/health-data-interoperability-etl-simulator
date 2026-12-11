@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Upload · HIOS{% endblock %}
+{% block content %}
+<h1>Upload instrument results</h1>
+<p>Upload an HL7 v2 ORU^R01 file (one or more messages). It lands, stages and gates through the same MLLP path as a live instrument feed. Malformed rows produce findings, not silent drops.</p>
+<section>
+  <form hx-post="/console/upload" hx-target="#upload-result" hx-encoding="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>HL7 file <input type="file" name="file" accept=".hl7,.txt" required></label>
+    <button type="submit">Upload</button>
+  </form>
+  <div id="upload-result"></div>
+  <p class="hint">Limits: {{ max_bytes // 1024 }} KiB, {{ max_messages }} messages. Segments may end in CR, LF or CRLF. Re-uploading the same file is idempotent — counts will show the messages already landed.</p>
+</section>
+{% endblock %}

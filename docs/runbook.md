@@ -64,7 +64,7 @@ Set provider client id/secret pairs in `.env` (see `.env.example`); a provider w
 
 ## Console operator actions
 
-Operators and admins work from `/console/simulator`: generate a synthetic batch (count 1–500, seed, malformed ratio 0–1) and run gate, promote, publish. Both are CSRF-protected and audited against the signed-in account; out-of-range input returns 422 with field messages. Run history is at `/console/runs`; the Dagster UI (`make dagster-up`, 127.0.0.1:3000) carries logs and asset lineage.
+Operators and admins work from `/console/simulator`: generate a synthetic batch (count 1–500, seed, malformed ratio 0–1) and run gate, promote, publish. Both are CSRF-protected and audited against the signed-in account; out-of-range input returns 422 with field messages. `/console/upload` lands an HL7 v2 ORU^R01 file (≤1024 KiB, ≤500 messages, CR/LF/CRLF) through the same MLLP path as a live feed, then gates; the result fragment lists landed/staged/quarantined and parse-failure counts scoped to the uploaded messages, and malformed rows surface as findings, not silent drops. Run history is at `/console/runs`; the Dagster UI (`make dagster-up`, 127.0.0.1:3000) carries logs and asset lineage.
 
 ## Remote GUI review and federated sign-in
 

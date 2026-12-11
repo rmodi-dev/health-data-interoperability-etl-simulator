@@ -23,6 +23,7 @@
     {% if user %}
       <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Console</a>
       {% if user.role in ["operator", "admin"] %}<a href="/console/simulator"{% if active_nav == "simulator" %} class="active" aria-current="page"{% endif %}>Simulator</a>{% endif %}
+      {% if user.role in ["operator", "admin"] %}<a href="/console/upload"{% if active_nav == "upload" %} class="active" aria-current="page"{% endif %}>Upload</a>{% endif %}
       <a href="/console/runs"{% if active_nav == "runs" %} class="active" aria-current="page"{% endif %}>Runs</a>
       {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
     {% else %}

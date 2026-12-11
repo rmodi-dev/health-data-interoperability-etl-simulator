@@ -7,6 +7,7 @@
   <li><a href="/console">Dashboard</a> — layer counts and quality findings.</li>
   {% if user.role in ["operator", "admin"] %}
   <li><a href="/console/simulator">Simulator</a> — generate a batch, refresh the pipeline.</li>
+  <li><a href="/console/upload">Upload</a> — land an HL7 instrument file.</li>
   {% endif %}
   <li><a href="/console/findings">DQA findings</a> · <a href="/console/results">Results</a> · <a href="/console/fhir">FHIR</a></li>
   <li><a href="/console/runs">Run history</a> — Dagster runs.</li>
