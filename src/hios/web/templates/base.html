@@ -13,8 +13,8 @@
     <a href="/" class="brand">HIOS</a>
     {% if user %}
       <a href="/console">Console</a>
-      <a href="/console/runs">Runs</a>
       {% if user.role in ["operator", "admin"] %}<a href="/console/simulator">Simulator</a>{% endif %}
+      <a href="/console/runs">Runs</a>
       {% if user.role == "admin" %}<a href="/admin/users">Users</a>{% endif %}
       <span class="who">{{ user.email }} ({{ user.role }})</span>
       <form method="post" action="/logout" class="inline">

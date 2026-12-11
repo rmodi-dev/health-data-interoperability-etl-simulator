@@ -5,11 +5,11 @@
 <p>Signed in as <strong>{{ user.email }}</strong> with role <strong>{{ user.role }}</strong>.</p>
 <ul>
   <li><a href="/console">Dashboard</a> — layer counts and quality findings.</li>
-  <li><a href="/console/runs">Run history</a> — Dagster runs.</li>
   {% if user.role in ["operator", "admin"] %}
   <li><a href="/console/simulator">Simulator</a> — generate a batch, refresh the pipeline.</li>
   {% endif %}
-  {% if user.role == "admin" %}<li><a href="/admin/users">User management</a>.</li>{% endif %}
   <li><a href="/console/findings">DQA findings</a> · <a href="/console/results">Results</a> · <a href="/console/fhir">FHIR</a></li>
+  <li><a href="/console/runs">Run history</a> — Dagster runs.</li>
+  {% if user.role == "admin" %}<li><a href="/admin/users">User management</a>.</li>{% endif %}
 </ul>
 {% endblock %}
