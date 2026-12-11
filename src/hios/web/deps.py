@@ -45,6 +45,25 @@ def dagster_link(url: str, user: AppUser | None) -> str:
     return public_dagster_url(url)
 
 
+def nav_key(path: str) -> str:
+    """Which header nav item is current for this path ("" = none).
+
+    Derived server-side so every page under a section highlights its nav item
+    without per-template bookkeeping.
+    """
+    if path == "/":
+        return "home"
+    if path.startswith("/console/simulator"):
+        return "simulator"
+    if path.startswith("/console/runs"):
+        return "runs"
+    if path.startswith("/admin/users"):
+        return "users"
+    if path.startswith("/console"):
+        return "console"
+    return ""
+
+
 def current_user(request: Request) -> AppUser | None:
     return getattr(request.state, "user", None)
 
@@ -97,6 +116,7 @@ def render(request: Request, name: str, *, status_code: int = 200, **context: ob
         "oidc_providers": getattr(request.app.state, "oidc_providers", []),
         "dagster_ui_url": shown_dagster,
         "dagster_is_loopback": bool(shown_dagster) and is_loopback_url(shown_dagster),
+        "active_nav": nav_key(request.url.path),
         **context,
     }
     response = templates.TemplateResponse(request, name, payload, status_code=status_code)

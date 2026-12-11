@@ -6,7 +6,7 @@
   <thead><tr><th>Test</th><th>Value</th><th>Status</th><th>Lineage</th></tr></thead>
   <tbody>
     {% for r in rows %}
-    <tr><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td>{{ r.status }}</td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
+    <tr><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
     {% endfor %}
   </tbody>
 </table>

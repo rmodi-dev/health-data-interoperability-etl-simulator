@@ -9,7 +9,7 @@
   <thead><tr><th>Run</th><th>Job</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead>
   <tbody>
     {% for r in runs %}
-    <tr><td>{{ r.run_id[:8] }}</td><td>{{ r.job }}</td><td>{{ r.status }}</td><td>{{ r.start or "—" }}</td><td>{{ r.end or "—" }}</td></tr>
+    <tr><td>{{ r.run_id[:8] }}</td><td>{{ r.job }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td>{{ r.start or "—" }}</td><td>{{ r.end or "—" }}</td></tr>
     {% endfor %}
   </tbody>
 </table>

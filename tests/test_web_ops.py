@@ -134,3 +134,13 @@ def test_refresh_forbidden_for_viewer(pg_engine) -> None:
         client.get("/console")
         r = client.post("/console/refresh", data={"csrf_token": client.cookies["hios_csrf"]})
         assert r.status_code == 403
+
+
+def test_simulator_nav_is_active(op_client: TestClient) -> None:
+    r = op_client.get("/console/simulator")
+    assert '<a href="/console/simulator" class="active" aria-current="page">' in r.text
+
+
+def test_dashboard_nav_is_active(op_client: TestClient) -> None:
+    r = op_client.get("/console")
+    assert '<a href="/console" class="active" aria-current="page">' in r.text

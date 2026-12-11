@@ -4,27 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}HIOS{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("hios-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) { /* storage unavailable: system preference applies */ }
+    })();
+  </script>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/theme.js" defer></script>
 </head>
 <body>
 <header>
   <nav>
     <a href="/" class="brand">HIOS</a>
     {% if user %}
-      <a href="/console">Console</a>
-      {% if user.role in ["operator", "admin"] %}<a href="/console/simulator">Simulator</a>{% endif %}
-      <a href="/console/runs">Runs</a>
-      {% if user.role == "admin" %}<a href="/admin/users">Users</a>{% endif %}
-      <span class="who">{{ user.email }} ({{ user.role }})</span>
-      <form method="post" action="/logout" class="inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf }}">
-        <button type="submit">Sign out</button>
-      </form>
+      <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Console</a>
+      {% if user.role in ["operator", "admin"] %}<a href="/console/simulator"{% if active_nav == "simulator" %} class="active" aria-current="page"{% endif %}>Simulator</a>{% endif %}
+      <a href="/console/runs"{% if active_nav == "runs" %} class="active" aria-current="page"{% endif %}>Runs</a>
+      {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
     {% else %}
       <a href="/login">Sign in</a>
       <a href="/register">Register</a>
     {% endif %}
+    <span class="nav-right">
+      {% if user %}<span class="who">{{ user.email }} ({{ user.role }})</span>{% endif %}
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false" hidden>Theme</button>
+      {% if user %}
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button type="submit">Sign out</button>
+      </form>
+      {% endif %}
+    </span>
   </nav>
 </header>
 <main>
