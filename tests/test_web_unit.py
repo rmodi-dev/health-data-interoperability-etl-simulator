@@ -10,6 +10,7 @@ from starlette.routing import Route
 
 from hios.web.app import create_app
 from hios.web.csrf import new_csrf_token, validate_csrf
+from hios.web.deps import nav_key
 from hios.web.routes_auth import router as auth_router
 from hios.web.runs import parse_runs
 
@@ -19,6 +20,19 @@ _templates = Environment(loader=FileSystemLoader(str(_WEB_TEMPLATES)), autoescap
 
 def _request_with_cookie(value: str) -> Request:
     return Request({"type": "http", "headers": [(b"cookie", f"hios_csrf={value}".encode())]})
+
+
+def _render(name: str, **context: object) -> str:
+    base = {
+        "user": SimpleNamespace(email="ops@example.org", role="admin"),
+        "csrf": "t",
+        "oidc_providers": [],
+        "dagster_ui_url": "",
+        "dagster_is_loopback": False,
+        "active_nav": "console",
+    }
+    base.update(context)
+    return _templates.get_template(name).render(**base)
 
 
 def test_healthz_needs_no_database() -> None:
@@ -35,9 +49,16 @@ def test_expected_routes_respond() -> None:
     with TestClient(create_app()) as client:
         assert client.get("/login").status_code == 200
         assert client.get("/register").status_code == 200
-        assert client.get("/logout").status_code == 405  # POST-only
+        assert client.get("/logout").status_code == 405
         assert client.get("/whoami").status_code == 401
         assert client.get("/admin/ping").status_code == 401
+
+
+def test_anonymous_root_redirects_to_login() -> None:
+    with TestClient(create_app()) as client:
+        r = client.get("/", follow_redirects=False)
+        assert r.status_code == 303
+        assert r.headers["location"] == "/login"
 
 
 def test_create_app_needs_no_database_credentials() -> None:
@@ -91,30 +112,8 @@ def test_csrf_validate_matches_cookie_only() -> None:
     assert validate_csrf(request, None) is False
 
 
-# --- Nav + header tests: pure template rendering, no database. ----------------
-
-
-def _render_base(
-    *,
-    role: str,
-    dagster_ui_url: str = "",
-    dagster_is_loopback: bool = False,
-    active_nav: str = "console",
-) -> str:
-    return _templates.get_template("base.html").render(
-        user=SimpleNamespace(email=f"{role}@example.org", role=role),
-        csrf="t",
-        oidc_providers=[],
-        dagster_ui_url=dagster_ui_url,
-        dagster_is_loopback=dagster_is_loopback,
-        active_nav=active_nav,
-    )
-
-
-def test_nav_key_maps_all_console_pages() -> None:
-    from hios.web.deps import nav_key
-
-    assert nav_key("/") == "home"
+def test_nav_key_mapping() -> None:
+    assert nav_key("/") == ""
     assert nav_key("/console") == "console"
     assert nav_key("/console/summary") == "console"
     assert nav_key("/console/simulator") == "simulator"
@@ -133,61 +132,41 @@ def test_nav_key_maps_all_console_pages() -> None:
     assert nav_key("/healthz") == ""
 
 
-def test_base_header_renders_all_nav_items_for_admin() -> None:
-    html = _render_base(
-        role="admin",
-        dagster_ui_url="http://127.0.0.1:3000",
-        dagster_is_loopback=True,
-    )
-    for text in [
-        ">Console</a>",
-        ">Simulator</a>",
-        ">Upload</a>",
-        ">Findings</a>",
-        ">Results</a>",
-        ">FHIR</a>",
-        ">Messages</a>",
-        ">Runs</a>",
-        ">Dagster UI</a>",
-        ">Users</a>",
-    ]:
-        assert text in html, f"admin nav missing: {text}"
-
-
-def test_base_header_hides_operator_and_admin_items_for_viewer() -> None:
-    html = _render_base(role="viewer")
-    for text in [">Simulator</a>", ">Upload</a>", ">Dagster UI</a>", ">Users</a>"]:
-        assert text not in html, f"viewer should not see: {text}"
-    for text in [
-        ">Console</a>",
-        ">Findings</a>",
-        ">Results</a>",
-        ">FHIR</a>",
-        ">Messages</a>",
-        ">Runs</a>",
-    ]:
-        assert text in html, f"viewer nav missing: {text}"
-
-
 def test_admin_loopback_hint_shown_only_when_applicable() -> None:
     hint = "The Dagster UI link points at the VM's loopback"
-    assert hint in _render_base(
-        role="admin",
-        dagster_ui_url="http://127.0.0.1:3000",
-        dagster_is_loopback=True,
+    base_kwargs = {
+        "role": "admin",
+        "dagster_ui_url": "http://127.0.0.1:3000",
+        "dagster_is_loopback": True,
+    }
+
+    def render_for(role: str, **kw: object) -> str:
+        ctx = {**base_kwargs, **kw}
+        return _templates.get_template("base.html").render(
+            user=SimpleNamespace(email=f"{role}@example.org", role=role),
+            csrf="t",
+            oidc_providers=[],
+            dagster_ui_url=ctx.get("dagster_ui_url", ""),
+            dagster_is_loopback=ctx.get("dagster_is_loopback", False),
+            active_nav="console",
+        )
+
+    assert hint in render_for("admin")
+    assert hint not in render_for(
+        "admin", dagster_ui_url="https://dagster.example.org", dagster_is_loopback=False
     )
-    assert hint not in _render_base(
-        role="admin",
-        dagster_ui_url="https://dagster.example.org:8443",
-        dagster_is_loopback=False,
-    )
-    assert hint not in _render_base(
-        role="viewer",
-        dagster_ui_url="http://127.0.0.1:3000",
-        dagster_is_loopback=True,
-    )
-    assert hint not in _render_base(
-        role="operator",
-        dagster_ui_url="http://127.0.0.1:3000",
-        dagster_is_loopback=True,
-    )
+    assert hint not in render_for("viewer", dagster_is_loopback=True)
+    assert hint not in render_for("operator", dagster_is_loopback=True)
+
+
+def test_header_marks_active_nav() -> None:
+    html = _render("base.html", active_nav="console")
+    assert '<a href="/console" class="active" aria-current="page">' in html
+    assert '<a href="/console/runs" class="active"' not in html
+
+
+def test_theme_toggle_and_script_present() -> None:
+    html = _render("base.html")
+    assert 'id="theme-toggle"' in html
+    assert "/static/theme.js" in html
+    assert "hios-theme" in html

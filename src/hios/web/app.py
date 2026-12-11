@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from hios.auth.oidc import PROVIDER_LABELS, build_oauth
 from hios.auth.service import resolve_session
 from hios.db.session import session_scope
-from hios.web.deps import SESSION_COOKIE, current_user, render, require_role, require_user
+from hios.web.deps import SESSION_COOKIE, current_user, require_role, require_user
 from hios.web.deps import session_factory as get_session_factory
 from hios.web.ratelimit import RateLimiter
 from hios.web.routes_admin import router as admin_router
@@ -80,9 +80,14 @@ def create_app(
 
     @app.get("/")
     def home(request: Request):
+        """Pure router: signed-in lands on the dashboard, anonymous on the login page.
+
+        There is no separate Home page — the header nav already lists every
+        destination with role gating, so a bullet list of links would be redundant.
+        """
         if current_user(request) is None:
             return RedirectResponse("/login", status_code=303)
-        return render(request, "home.html")
+        return RedirectResponse("/console", status_code=303)
 
     @app.get("/whoami")
     def whoami(request: Request) -> dict[str, str]:

@@ -53,8 +53,6 @@ def nav_key(path: str) -> str:
     /console/fhir/Observation/<id>) are matched before the generic /console
     catch-all so those pages still light up their parent nav item.
     """
-    if path == "/":
-        return "home"
     if path.startswith("/console/simulator"):
         return "simulator"
     if path.startswith("/console/upload"):

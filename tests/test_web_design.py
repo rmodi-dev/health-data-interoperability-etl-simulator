@@ -29,19 +29,6 @@ def _render(name: str, **context: object) -> str:
     return env.get_template(name).render(**base)
 
 
-def test_header_marks_active_nav() -> None:
-    html = _render("home.html", active_nav="console")
-    assert '<a href="/console" class="active" aria-current="page">' in html
-    assert '<a href="/console/runs" class="active"' not in html
-
-
-def test_theme_toggle_and_script_present() -> None:
-    html = _render("home.html")
-    assert 'id="theme-toggle"' in html
-    assert "/static/theme.js" in html
-    assert "hios-theme" in html  # pre-paint inline script reads the stored choice
-
-
 def test_findings_severity_badge() -> None:
     rows = [
         {
@@ -83,3 +70,16 @@ def test_results_status_badge() -> None:
     ]
     html = _render("console/results.html", rows=rows)
     assert '<span class="badge badge-final">final</span>' in html
+
+
+def test_header_marks_active_nav() -> None:
+    html = _render("base.html", active_nav="console")
+    assert '<a href="/console" class="active" aria-current="page">' in html
+    assert '<a href="/console/runs" class="active"' not in html
+
+
+def test_theme_toggle_and_script_present() -> None:
+    html = _render("base.html")
+    assert 'id="theme-toggle"' in html
+    assert "/static/theme.js" in html
+    assert "hios-theme" in html  # pre-paint inline script reads the stored choice
