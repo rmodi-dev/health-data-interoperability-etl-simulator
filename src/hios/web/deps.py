@@ -49,7 +49,9 @@ def nav_key(path: str) -> str:
     """Which header nav item is current for this path ("" = none).
 
     Derived server-side so every page under a section highlights its nav item
-    without per-template bookkeeping.
+    without per-template bookkeeping. Sub-paths (e.g. /console/results/<id>,
+    /console/fhir/Observation/<id>) are matched before the generic /console
+    catch-all so those pages still light up their parent nav item.
     """
     if path == "/":
         return "home"
@@ -57,6 +59,14 @@ def nav_key(path: str) -> str:
         return "simulator"
     if path.startswith("/console/upload"):
         return "upload"
+    if path.startswith("/console/findings"):
+        return "findings"
+    if path.startswith("/console/results"):
+        return "results"
+    if path.startswith("/console/fhir"):
+        return "fhir"
+    if path.startswith("/console/messages"):
+        return "messages"
     if path.startswith("/console/runs"):
         return "runs"
     if path.startswith("/admin/users"):

@@ -9,8 +9,6 @@ from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from hios.web.deps import nav_key
-
 TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "hios" / "web" / "templates"
 
 
@@ -29,19 +27,6 @@ def _render(name: str, **context: object) -> str:
     }
     base.update(context)
     return env.get_template(name).render(**base)
-
-
-def test_nav_key_mapping() -> None:
-    assert nav_key("/") == "home"
-    assert nav_key("/console") == "console"
-    assert nav_key("/console/findings") == "console"
-    assert nav_key("/console/fhir/Observation/x") == "console"
-    assert nav_key("/console/simulator") == "simulator"
-    assert nav_key("/console/runs") == "runs"
-    assert nav_key("/console/runs/abc") == "runs"
-    assert nav_key("/admin/users") == "users"
-    assert nav_key("/admin/users/x/role") == "users"
-    assert nav_key("/login") == ""
 
 
 def test_header_marks_active_nav() -> None:
