@@ -96,10 +96,11 @@ The Dagster webserver (OSS) has **no authentication of its own**; signing out of
 not and cannot gate it. While `tailscale serve --https=8443` is active, anyone on the tailnet can
 open it. Default posture: keep it un-served (`sudo tailscale serve --https=8443 off`) and reach it
 only through an SSH forward (`ssh -N -L 3000:127.0.0.1:3000 hios@<vm>`), with
-`DAGSTER_UI_URL=http://127.0.0.1:3000`. The console's `/console/runs` page reads run history
-server-side over GraphQL and therefore works remotely without exposing Dagster. If you
-deliberately re-enable the 8443 Serve for a demo, treat the Dagster UI as tailnet-public for that
-window and turn it off afterwards.
+`DAGSTER_UI_URL=http://127.0.0.1:3000`. The console shows the Dagster UI link to **admins** even
+when the URL is loopback, with an on-page SSH-forward reminder; viewers and public visitors never
+see a loopback link. The console's `/console/runs` page reads run history server-side over GraphQL
+and therefore works remotely without exposing Dagster. If you deliberately re-enable the 8443
+Serve for a demo, treat the Dagster UI as tailnet-public for that window and turn it off afterwards.
 
 ## User management (admins)
 

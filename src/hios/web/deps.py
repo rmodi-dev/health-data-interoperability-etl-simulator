@@ -19,16 +19,30 @@ SESSION_MAX_AGE = 12 * 3600
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0"})
 
 
+def is_loopback_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return not host or host in LOOPBACK_HOSTS or host.endswith(".localhost")
+
+
 def public_dagster_url(url: str) -> str:
-    """The Dagster UI link, or "" when it points at loopback.
+    """The Dagster UI link for non-admins: "" when it points at loopback.
 
     A loopback URL resolves to the visitor's own device, so showing it to a remote
-    or public visitor is a dead link. It stays available for local operators.
+    or public visitor is a dead link.
     """
-    host = (urlparse(url).hostname or "").lower()
-    if not host or host in LOOPBACK_HOSTS or host.endswith(".localhost"):
-        return ""
-    return url
+    return "" if is_loopback_url(url) else url
+
+
+def dagster_link(url: str, user: AppUser | None) -> str:
+    """Dagster UI URL to show this user.
+
+    Admins keep the link even on loopback (they reach it via an SSH forward, with
+    an on-page reminder); everyone else only sees a non-loopback URL, so public
+    visitors never get a dead link to their own machine.
+    """
+    if user is not None and user.role == "admin":
+        return url
+    return public_dagster_url(url)
 
 
 def current_user(request: Request) -> AppUser | None:
@@ -74,11 +88,15 @@ def clear_session_cookie(response: Response) -> None:
 def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
     templates: Jinja2Templates = request.app.state.templates
     token = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
+    user = current_user(request)
+    raw_dagster = str(getattr(request.app.state, "dagster_ui_url", ""))
+    shown_dagster = dagster_link(raw_dagster, user)
     payload = {
-        "user": current_user(request),
+        "user": user,
         "csrf": token,
         "oidc_providers": getattr(request.app.state, "oidc_providers", []),
-        "dagster_ui_url": public_dagster_url(str(getattr(request.app.state, "dagster_ui_url", ""))),
+        "dagster_ui_url": shown_dagster,
+        "dagster_is_loopback": bool(shown_dagster) and is_loopback_url(shown_dagster),
         **context,
     }
     response = templates.TemplateResponse(request, name, payload, status_code=status_code)

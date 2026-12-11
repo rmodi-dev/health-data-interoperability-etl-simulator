@@ -10,6 +10,9 @@
   <a href="/console/runs">Runs</a>
   {% if dagster_ui_url %}<a href="{{ dagster_ui_url }}">Dagster UI</a>{% endif %}
 </nav>
+{% if dagster_ui_url and dagster_is_loopback %}
+<p class="hint">The Dagster UI link is admin-only and points at the VM's loopback. Open an SSH forward first: <code>ssh -N -L 3000:127.0.0.1:3000 hios@&lt;vm&gt;</code>.</p>
+{% endif %}
 <div id="summary" hx-get="/console/summary" hx-trigger="load, every 5s">
   {% include "console/summary.html" %}
 </div>

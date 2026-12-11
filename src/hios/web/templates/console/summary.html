@@ -1,13 +1,12 @@
-<table>
-  <thead><tr><th>Layer</th><th>Rows</th></tr></thead>
-  <tbody>
-    <tr><td>raw</td><td>{{ counts.raw }}</td></tr>
-    <tr><td>stg</td><td>{{ counts.stg }}</td></tr>
-    <tr><td>core</td><td>{{ counts.core }}</td></tr>
-    <tr><td>fhir</td><td>{{ counts.fhir }}</td></tr>
-    <tr><td>findings</td><td>{{ counts.findings }}</td></tr>
-  </tbody>
-</table>
-<ul>
-  {% for s in severities %}<li>{{ s.severity }}: {{ s.count }}</li>{% endfor %}
-</ul>
+<div class="metrics">
+  <div class="metric"><span class="metric-label">raw</span><span class="metric-value">{{ counts.raw }}</span></div>
+  <div class="metric"><span class="metric-label">stg</span><span class="metric-value">{{ counts.stg }}</span></div>
+  <div class="metric"><span class="metric-label">core</span><span class="metric-value">{{ counts.core }}</span></div>
+  <div class="metric"><span class="metric-label">fhir</span><span class="metric-value">{{ counts.fhir }}</span></div>
+  <div class="metric"><span class="metric-label">findings</span><span class="metric-value">{{ counts.findings }}</span></div>
+</div>
+{% if severities %}
+<div class="pills">
+  {% for s in severities %}<span class="pill pill-{{ s.severity }}">{{ s.severity }}: {{ s.count }}</span>{% endfor %}
+</div>
+{% endif %}
