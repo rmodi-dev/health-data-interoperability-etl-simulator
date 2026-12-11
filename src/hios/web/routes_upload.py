@@ -35,6 +35,24 @@ def _error(request: Request, message: str, status_code: int = 422):
     return render(request, "console/upload_result.html", error=message, status_code=status_code)
 
 
+def _count_existing(session, pairs: set[tuple[str, str]]) -> int:
+    """How many of the uploaded natural keys already landed before this send.
+
+    ACK AA counts acceptances, not creations: the listener answers AA for
+    re-deliveries too. Created-vs-existing must come from the database.
+    """
+    if not pairs:
+        return 0
+    control_ids = {control for _source, control in pairs}
+    rows = session.execute(
+        select(IngestMessage.source_system, IngestMessage.external_control_id).where(
+            IngestMessage.channel == "hl7_mllp",
+            IngestMessage.external_control_id.in_(control_ids),
+        )
+    ).all()
+    return sum(1 for row in rows if (row.source_system, row.external_control_id) in pairs)
+
+
 def _summarise(session, pairs: set[tuple[str, str]]) -> dict[str, int]:
     """Counts scoped to the uploaded messages (not the whole database)."""
     control_ids = {control for _source, control in pairs}
@@ -103,6 +121,8 @@ async def upload_submit(
             rejected += 1
 
     settings = Settings()
+    with session_scope(_factory(request)) as session:
+        pre_existing = _count_existing(session, pairs)
     counts = send_batch(messages, settings.mllp_host, settings.mllp_port)
     with session_scope(_factory(request)) as session:
         gate = gate_pending(session)
@@ -123,5 +143,5 @@ async def upload_submit(
         counts=counts,
         summary=summary,
         gate=gate,
-        new_landed=counts["aa"],
+        new_landed=max(0, summary["landed"] - pre_existing),
     )

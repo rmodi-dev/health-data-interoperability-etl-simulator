@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from hios.auth.models import AuditLog
 from hios.auth.service import create_session, register_user
-from hios.db.models import DqaFinding, IngestMessage
+from hios.db.models import DqaFinding, IngestMessage, StagedLabResult
 from hios.db.repository import land_message, set_ingest_status, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.ingest.hl7 import parse_oru_r01
@@ -18,10 +18,13 @@ from hios.web.app import create_app
 pytestmark = pytest.mark.integration
 
 
-def _oru(control: str, value: str = "13.5", obx: int = 1) -> str:
+def _oru(control: str, value: str = "13.5", obx: int = 1, pid: bool = True) -> str:
     lines = [
         f"MSH|^~\\&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|{control}|P|2.5.1",
-        "PID|1||MRN-4242^^^SYNTH^MR||SYNTHETIC^Promo||19800101|M",
+    ]
+    if pid:
+        lines.append("PID|1||MRN-4242^^^SYNTH^MR||SYNTHETIC^Promo||19800101|M")
+    lines += [
         f"OBR|1|ORD-{control}|FIL-{control}|718-7^Hemoglobin^LN|||20260101000000",
         f"SPM|1|SPM-{control}^^^SYNTH",
     ]
@@ -98,17 +101,30 @@ def test_reupload_is_idempotent(up_client: TestClient) -> None:
     assert "Already landed: 1" in r.text
 
 
-def test_malformed_row_quarantined_with_findings(up_client: TestClient, pg_engine) -> None:
-    r = _post(up_client, _oru("UP-BAD", value="not-a-number"))
+def test_missing_pid_quarantined_with_findings(up_client: TestClient, pg_engine) -> None:
+    # DQ-01 (patient identifier present) is an error: the row is quarantined, not dropped.
+    r = _post(up_client, _oru("UP-BAD", pid=False))
     assert r.status_code == 200
     assert "quarantined=1" in r.text
     with session_scope(build_session_factory(pg_engine)) as session:
         findings = session.execute(select(DqaFinding)).scalars().all()
-        assert findings
+        assert any(f.rule_code == "DQ-01" for f in findings)
+
+
+def test_non_numeric_nm_kept_as_text_and_passes(up_client: TestClient, pg_engine) -> None:
+    # The parser keeps a non-numeric NM value as text; DQ-04 fires only when both
+    # numeric and text are absent, so this row legitimately passes.
+    r = _post(up_client, _oru("UP-TEXT", value="not-a-number"))
+    assert r.status_code == 200
+    assert "quarantined=0" in r.text
+    with session_scope(build_session_factory(pg_engine)) as session:
+        row = session.execute(select(StagedLabResult)).scalar_one()
+        assert row.value_numeric is None
+        assert row.value_text == "not-a-number"
+        assert row.dqa_disposition == "passed"
 
 
 def test_msh_only_message_lands_no_observations(up_client: TestClient, pg_engine) -> None:
-    # A well-formed MSH with no OBX parses successfully and stages nothing (ACK AA).
     msh_only = "MSH|^~\\&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|UP-MSH|P|2.5.1\r"
     r = _post(up_client, msh_only)
     assert r.status_code == 200
