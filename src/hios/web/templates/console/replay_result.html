@@ -1,0 +1,5 @@
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
+<p>Message <strong>{{ control_id }}</strong> replayed: ACK aa={{ counts.aa }} ae={{ counts.ae }}.</p>
+<p>Raw: already landed (idempotent). Staged: {{ staged_after }} row(s); {{ new_staged }} new.</p>
+{% if new_staged == 0 %}<p>Counts unchanged — replay created no new rows.</p>{% endif %}
+{% endif %}

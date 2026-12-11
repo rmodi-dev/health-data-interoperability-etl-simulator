@@ -20,6 +20,7 @@ from hios.web.ratelimit import RateLimiter
 from hios.web.routes_admin import router as admin_router
 from hios.web.routes_auth import router as auth_router
 from hios.web.routes_console import router as console_router
+from hios.web.routes_messages import router as messages_router
 from hios.web.routes_oidc import router as oidc_router
 from hios.web.routes_ops import router as ops_router
 from hios.web.routes_upload import router as upload_router
@@ -61,6 +62,7 @@ def create_app(
     app.include_router(console_router)
     app.include_router(ops_router)
     app.include_router(upload_router)
+    app.include_router(messages_router)
     app.include_router(admin_router)
 
     @app.middleware("http")

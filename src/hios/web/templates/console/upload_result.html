@@ -1,5 +1,5 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
-<p><strong>{{ filename }}</strong>: {{ messages }} message(s) sent; ACK aa={{ counts.aa }} ae={{ counts.ae }}{% if rejected %}; {{ rejected }} rejected (unreadable MSH){% endif %}.</p>
+<p><strong>File: {{ filename }}</strong>: {{ messages }} message(s) sent; ACK aa={{ counts.aa }} ae={{ counts.ae }}{% if rejected %}; {{ rejected }} rejected (unreadable MSH){% endif %}.</p>
 <div class="metrics">
   <div class="metric"><span class="metric-label">landed</span><span class="metric-value">{{ summary.landed }}</span></div>
   <div class="metric"><span class="metric-label">staged</span><span class="metric-value">{{ summary.staged }}</span></div>

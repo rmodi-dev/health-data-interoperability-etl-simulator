@@ -20,6 +20,7 @@ CONSOLE_PATHS = [
     "/console/fhir/Observation/abc",
     "/console/simulator",
     "/console/upload",
+    "/console/messages",
     "/admin/users",
 ]
 

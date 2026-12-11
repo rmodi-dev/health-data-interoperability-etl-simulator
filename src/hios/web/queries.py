@@ -152,3 +152,32 @@ def fhir_one(session: Session, rtype: str, logical_id: str) -> dict[str, object]
     if row is None:
         return None
     return {"type": row.resource_type, "logical_id": row.logical_id, "payload": row.payload}
+
+
+def messages_rows(session: Session, limit: int = 100) -> list[dict[str, object]]:
+    """Landed messages, newest first, with their staged-observation count."""
+    rows = (
+        session.execute(
+            select(IngestMessage).order_by(IngestMessage.received_at.desc()).limit(limit)
+        )
+        .scalars()
+        .all()
+    )
+    counts_stmt = select(StagedLabResult.raw_message_id, func.count()).group_by(
+        StagedLabResult.raw_message_id
+    )
+    # .tuples() yields plain (UUID, int) tuples; dict() of Row objects fails pyright.
+    staged_counts: dict[uuid.UUID, int] = dict(session.execute(counts_stmt).tuples().all())
+    return [
+        {
+            "id": str(m.id),
+            "control_id": m.external_control_id,
+            "source": m.source_system,
+            "channel": m.channel,
+            "status": m.ingest_status,
+            "bytes": m.byte_length,
+            "received": m.received_at.isoformat() if m.received_at else "",
+            "staged": staged_counts.get(m.id, 0),
+        }
+        for m in rows
+    ]

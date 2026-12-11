@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Messages · HIOS{% endblock %}
+{% block content %}
+<h1>Landed messages</h1>
+<p>Every inbound message, landed immutably. Replay re-sends a message through the ingest path; landing and staging are idempotent, so counts do not grow.</p>
+<div id="replay-result"></div>
+<table>
+  <thead><tr><th>Control ID</th><th>Source</th><th>Channel</th><th>Status</th><th>Bytes</th><th>Received</th><th>Staged</th>{% if user.role in ["operator", "admin"] %}<th>Actions</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for m in rows %}
+    <tr>
+      <td>{{ m.control_id }}</td>
+      <td>{{ m.source }}</td>
+      <td>{{ m.channel }}</td>
+      <td><span class="badge {% if m.status == 'parsed' %}badge-success{% elif m.status == 'parse_failed' %}badge-failure{% else %}badge-info{% endif %}">{{ m.status }}</span></td>
+      <td>{{ m.bytes }}</td>
+      <td>{{ m.received[:19] }}</td>
+      <td>{{ m.staged }}</td>
+      {% if user.role in ["operator", "admin"] %}
+      <td>
+        <form hx-post="/console/messages/{{ m.id }}/replay" hx-target="#replay-result" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit">Replay</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
