@@ -105,7 +105,10 @@ def test_messages_page_viewer_has_no_replay_button(pg_engine, monkeypatch) -> No
         r = client.get("/console/messages")
         assert r.status_code == 200
         assert "MSG-V" in r.text
-        assert "Replay" not in r.text
+        # Assert on the control, not on prose: no button, no form, no Actions column.
+        assert '<button type="submit">Replay</button>' not in r.text
+        assert 'hx-post="/console/messages/' not in r.text
+        assert "<th>Actions</th>" not in r.text
 
 
 def test_replay_is_idempotent(msg_client, pg_engine) -> None:

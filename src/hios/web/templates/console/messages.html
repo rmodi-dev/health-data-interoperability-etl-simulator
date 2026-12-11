@@ -2,8 +2,11 @@
 {% block title %}Messages · HIOS{% endblock %}
 {% block content %}
 <h1>Landed messages</h1>
-<p>Every inbound message, landed immutably. Replay re-sends a message through the ingest path; landing and staging are idempotent, so counts do not grow.</p>
+<p>Every inbound message, landed immutably.</p>
+{% if user.role in ["operator", "admin"] %}
+<p>Replay re-sends a message through the ingest path; landing and staging are idempotent, so counts do not grow.</p>
 <div id="replay-result"></div>
+{% endif %}
 <table>
   <thead><tr><th>Control ID</th><th>Source</th><th>Channel</th><th>Status</th><th>Bytes</th><th>Received</th><th>Staged</th>{% if user.role in ["operator", "admin"] %}<th>Actions</th>{% endif %}</tr></thead>
   <tbody>
