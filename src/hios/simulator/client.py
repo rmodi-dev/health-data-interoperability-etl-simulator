@@ -1,4 +1,10 @@
-"""MLLP client: send payloads to a listener and count ACK classes."""
+"""MLLP client: send payloads to a listener and count ACK classes.
+
+Two entry points: `send_batch_async` for callers already on an event loop
+(async web routes), and `send_batch` for sync contexts (CLI, sync routes that
+FastAPI runs in a worker thread). asyncio.run() must never be called from a
+running loop, so async callers must use the coroutine directly.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +14,8 @@ import contextlib
 from hios.ingest.mllp import CR, EB, unwrap_frame, wrap_frame
 
 
-async def _send(payloads: list[str], host: str, port: int) -> dict[str, int]:
+async def send_batch_async(payloads: list[str], host: str, port: int) -> dict[str, int]:
+    """Send payloads on the caller's event loop and count ACK classes."""
     reader, writer = await asyncio.open_connection(host, port)
     counts = {"aa": 0, "ae": 0}
     try:
@@ -29,4 +36,5 @@ async def _send(payloads: list[str], host: str, port: int) -> dict[str, int]:
 
 
 def send_batch(payloads: list[str], host: str, port: int) -> dict[str, int]:
-    return asyncio.run(_send(payloads, host, port))
+    """Sync wrapper for CLI and sync routes. Never call from a running event loop."""
+    return asyncio.run(send_batch_async(payloads, host, port))

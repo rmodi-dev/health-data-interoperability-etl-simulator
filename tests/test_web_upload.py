@@ -1,5 +1,12 @@
-"""Acceptance tests: HL7 file upload lands/stages/gates via the MLLP path (send faked)."""
+"""Acceptance tests: HL7 file upload lands/stages/gates via the MLLP path.
 
+Most tests fake the transport for speed and determinism; one regression test
+drives the REAL listener over TCP from the async route, because a fake cannot
+catch event-loop misuse (asyncio.run inside a running loop).
+"""
+
+import asyncio
+import threading
 from collections.abc import Iterator
 
 import pytest
@@ -12,6 +19,7 @@ from hios.db.models import DqaFinding, IngestMessage, StagedLabResult
 from hios.db.repository import land_message, set_ingest_status, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.ingest.hl7 import parse_oru_r01
+from hios.ingest.server import serve
 from hios.web import routes_upload
 from hios.web.app import create_app
 
@@ -37,7 +45,7 @@ def _oru(control: str, value: str = "13.5", obx: int = 1, pid: bool = True) -> s
 
 @pytest.fixture
 def up_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
-    def fake_send(payloads, host, port):
+    async def fake_send(payloads, host, port):
         factory = build_session_factory(pg_engine)
         aa = ae = 0
         for payload in payloads:
@@ -64,7 +72,7 @@ def up_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
                     aa += 1
         return {"aa": aa, "ae": ae}
 
-    monkeypatch.setattr(routes_upload, "send_batch", fake_send)
+    monkeypatch.setattr(routes_upload, "send_batch_async", fake_send)
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
         user = register_user(session, email="up@example.org", password="pw-up", role="operator")
@@ -190,3 +198,60 @@ def test_upload_writes_audit(up_client: TestClient, pg_engine) -> None:
             .all()
         )
         assert any("name=audit.hl7" in (r.detail or "") for r in rows)
+
+
+def test_upload_through_real_listener(pg_engine, monkeypatch) -> None:
+    """Regression: the async route must await the transport, not asyncio.run it.
+
+    Runs the REAL MLLP listener on a background thread with its own event loop
+    and drives the upload over TCP with no fakes. A faked transport cannot
+    catch 'asyncio.run() cannot be called from a running event loop'.
+    """
+    factory = build_session_factory(pg_engine)
+    ready = threading.Event()
+    port_box: dict[str, int] = {}
+    loop_box: dict[str, asyncio.AbstractEventLoop] = {}
+    stop_box: dict[str, asyncio.Event] = {}
+
+    def run_listener() -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
+        async def main() -> None:
+            server = await serve(factory, host="127.0.0.1", port=0)
+            port_box["port"] = server.sockets[0].getsockname()[1]
+            loop_box["loop"] = loop
+            stop_box["stop"] = asyncio.Event()
+            ready.set()
+            async with server:
+                await stop_box["stop"].wait()
+
+        loop.run_until_complete(main())
+        loop.close()
+
+    thread = threading.Thread(target=run_listener, daemon=True)
+    thread.start()
+    assert ready.wait(timeout=10), "listener did not start"
+    monkeypatch.setenv("MLLP_HOST", "127.0.0.1")
+    monkeypatch.setenv("MLLP_PORT", str(port_box["port"]))
+    try:
+        with session_scope(factory) as session:
+            user = register_user(
+                session, email="real@example.org", password="pw-r", role="operator"
+            )
+            _row, raw = create_session(session, user)
+        with TestClient(create_app(session_factory=factory)) as client:
+            client.cookies.set("hios_session", raw)
+            client.get("/console/upload")
+            r = _post(client, _oru("UP-REAL"), name="real.hl7")
+        assert r.status_code == 200
+        assert "aa=1" in r.text
+        assert "New messages landed: 1" in r.text
+        with session_scope(factory) as session:
+            row = session.execute(
+                select(IngestMessage).where(IngestMessage.external_control_id == "UP-REAL")
+            ).scalar_one()
+            assert row.ingest_status == "parsed"
+    finally:
+        loop_box["loop"].call_soon_threadsafe(stop_box["stop"].set)
+        thread.join(timeout=5)

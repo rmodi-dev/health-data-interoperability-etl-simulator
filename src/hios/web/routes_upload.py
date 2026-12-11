@@ -13,7 +13,7 @@ from hios.db.session import session_scope
 from hios.dq.gate import gate_pending
 from hios.ingest.hl7file import split_messages
 from hios.ingest.mllp import MllpFramingError, parse_msh_fields
-from hios.simulator.client import send_batch
+from hios.simulator.client import send_batch_async
 from hios.web.csrf import validate_csrf
 from hios.web.deps import current_user, render, require_role, session_factory
 
@@ -123,7 +123,8 @@ async def upload_submit(
     settings = Settings()
     with session_scope(_factory(request)) as session:
         pre_existing = _count_existing(session, pairs)
-    counts = send_batch(messages, settings.mllp_host, settings.mllp_port)
+    # This route runs on the server's event loop: await the coroutine directly.
+    counts = await send_batch_async(messages, settings.mllp_host, settings.mllp_port)
     with session_scope(_factory(request)) as session:
         gate = gate_pending(session)
         summary = _summarise(session, pairs)
