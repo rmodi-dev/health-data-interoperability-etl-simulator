@@ -24,7 +24,7 @@ def admin_client(pg_engine) -> Iterator[tuple[TestClient, str, str]]:
         admin_id, target_id = str(admin.id), str(target.id)
     with TestClient(create_app(session_factory=factory)) as client:
         client.cookies.set("hios_session", raw)
-        client.get("/console/users")
+        client.get("/admin/users")
         yield client, admin_id, target_id
 
 
@@ -43,16 +43,16 @@ def test_users_page_requires_admin(pg_engine) -> None:
         _row, raw = create_session(session, viewer)
     with TestClient(create_app(session_factory=factory)) as client:
         client.cookies.set("hios_session", raw)
-        assert client.get("/console/users").status_code == 403
+        assert client.get("/admin/users").status_code == 403
 
 
 def test_admin_lists_and_changes_role(admin_client, pg_engine) -> None:
     client, _admin_id, target_id = admin_client
-    page = client.get("/console/users")
+    page = client.get("/admin/users")
     assert page.status_code == 200
     assert "target@example.org" in page.text
     r = client.post(
-        f"/console/users/{target_id}/role",
+        f"/admin/users/{target_id}/role",
         data={"role": "operator", "csrf_token": client.cookies["hios_csrf"]},
         follow_redirects=False,
     )
@@ -64,7 +64,7 @@ def test_admin_lists_and_changes_role(admin_client, pg_engine) -> None:
 def test_admin_deactivates_user(admin_client, pg_engine) -> None:
     client, _admin_id, target_id = admin_client
     r = client.post(
-        f"/console/users/{target_id}/active",
+        f"/admin/users/{target_id}/active",
         data={"active": "false", "csrf_token": client.cookies["hios_csrf"]},
         follow_redirects=False,
     )
@@ -75,14 +75,14 @@ def test_admin_deactivates_user(admin_client, pg_engine) -> None:
 
 def test_users_post_requires_csrf(admin_client) -> None:
     client, _admin_id, target_id = admin_client
-    r = client.post(f"/console/users/{target_id}/role", data={"role": "operator"})
+    r = client.post(f"/admin/users/{target_id}/role", data={"role": "operator"})
     assert r.status_code == 403
 
 
 def test_self_demote_rejected(admin_client) -> None:
     client, admin_id, _target_id = admin_client
     r = client.post(
-        f"/console/users/{admin_id}/role",
+        f"/admin/users/{admin_id}/role",
         data={"role": "viewer", "csrf_token": client.cookies["hios_csrf"]},
     )
     assert r.status_code == 400

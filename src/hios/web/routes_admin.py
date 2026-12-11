@@ -10,9 +10,9 @@ from fastapi.responses import RedirectResponse
 from hios.auth.service import AuthError, list_users, set_user_active, set_user_role
 from hios.db.session import session_scope
 from hios.web.csrf import validate_csrf
-from hios.web.deps import render, require_role, session_factory
+from hios.web.deps import current_user, render, require_role, session_factory
 
-router = APIRouter(prefix="/console/users")
+router = APIRouter(prefix="/admin/users")
 
 
 def _page(request: Request, *, error: str | None = None, status_code: int = 200):
@@ -28,11 +28,13 @@ def _page(request: Request, *, error: str | None = None, status_code: int = 200)
             }
             for u in list_users(session)
         ]
-    return render(request, "console/users.html", users=users, error=error, status_code=status_code)
+    return render(request, "admin/users.html", users=users, error=error, status_code=status_code)
 
 
 @router.get("")
 def users_page(request: Request):
+    if current_user(request) is None:
+        return RedirectResponse("/login", status_code=303)
     require_role(request, "admin")
     return _page(request)
 
@@ -54,7 +56,7 @@ def change_role(
         return _page(request, error=str(exc), status_code=400)
     except LookupError:
         return _page(request, error="user not found", status_code=404)
-    return RedirectResponse("/console/users", status_code=303)
+    return RedirectResponse("/admin/users", status_code=303)
 
 
 @router.post("/{user_id}/active")
@@ -76,4 +78,4 @@ def change_active(
         return _page(request, error=str(exc), status_code=400)
     except LookupError:
         return _page(request, error="user not found", status_code=404)
-    return RedirectResponse("/console/users", status_code=303)
+    return RedirectResponse("/admin/users", status_code=303)

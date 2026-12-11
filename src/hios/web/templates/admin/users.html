@@ -14,7 +14,7 @@
       <td>{{ "yes" if u.is_active else "no" }}</td>
       <td>{{ u.created[:10] }}</td>
       <td>
-        <form method="post" action="/console/users/{{ u.id }}/role" class="inline">
+        <form method="post" action="/admin/users/{{ u.id }}/role" class="inline">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <select name="role">
             {% for r in ["viewer", "operator", "admin"] %}
@@ -23,7 +23,7 @@
           </select>
           <button type="submit">Set role</button>
         </form>
-        <form method="post" action="/console/users/{{ u.id }}/active" class="inline">
+        <form method="post" action="/admin/users/{{ u.id }}/active" class="inline">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
           <input type="hidden" name="active" value="{{ 'false' if u.is_active else 'true' }}">
           <button type="submit">{{ "Deactivate" if u.is_active else "Activate" }}</button>

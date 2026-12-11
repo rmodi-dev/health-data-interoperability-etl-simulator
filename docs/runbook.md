@@ -13,8 +13,8 @@ make db-shell      # interactive psql
 make down          # stop stack, keep data volume
 make db-clean      # stop AND delete the volume (destructive)
 make pipeline      # headless Dagster refresh: gate -> promote -> publish
-make dagster-up    # Dagster ops GUI on 127.0.0.1:3000 (interim CLI; dg migration at Stage 11)
-make web           # web console on 127.0.0.1:8000 (auth now; console pages at 8c-b)
+make dagster-up    # Dagster ops GUI on 127.0.0.1:3000 (dg dev)
+make web           # web console on 127.0.0.1:8000 (foreground)
 make web-up        # web console container on 127.0.0.1:8000 (compose api service)
 ```
 
@@ -32,23 +32,23 @@ docker compose exec -T postgres psql -U hios -d hios < backups/hios-<date>.sql
 
 ## Troubleshooting
 
-| Symptom                                                                     | Likely cause                                                                             | Action                                                                                                                  |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `ConnectionRefusedError … 2575` or `service "postgres" is not running` | Stack is down (a previous gate ended in `make down`)                                   | `make up`, then `make ps`                                                                                           |
-| Integration tests skip: "PostgreSQL not reachable"                          | Postgres container not running                                                           | `make db-up` or `make up`                                                                                           |
-| Feed raises mid-send                                                        | Listener-side exception or teardown reset                                                | `docker compose logs mllp --tail 40`; client no longer masks teardown errors, so the traceback shows the real failure |
-| Counts higher than a gate predicts                                          | Volume persists across `down`/`up`; earlier gates' rows remain                       | Compute expected counts including prior rows, or `make db-clean` for a pristine gate                                  |
-| No guest IPv4 after provisioning                                            | KVP reports late; bootstrap still running                                                | Wait; or tailnet name; or Hyper-V console `ip -4 addr`                                                                |
-| Management IP unreachable right after bring-up                              | NIC is hot-added only after bootstrap confirmation (step 9/10)                           | Expected until step 9/10 completes                                                                                      |
-| Rebuilt seed does not reconfigure an existing VM                            | `instance-id` equals VM name; cloud-init runs once per instance                        | Provision the next free VM name                                                                                         |
-| `Start-VM` fails 0x80070005 after seed rebuild                            | Rebuilt VHDX lost the per-VM SID ACE                                                     | Scripts re-grant; if manual, `icacls` the VM SID                                                                      |
-| PowerShell script dies on first ssh probe                                   | Windows PowerShell 5.1 turns native stderr into terminating errors under EAP=Stop        | Scripts wrap probes with an EAP guard; keep it when editing                                                             |
-| pre-commit "fix end of files"/"trailing whitespace" Failed on first pass    | The hooks fixed real bytes (missing final newline, trailing spaces); that is their job   | `git add -u`, re-run pre-commit, then commit                                                                          |
-| SSH "Permission denied" right after a host restart                          | A reconnecting VPN/agent can change which keys the client offers or which host you reach | `ssh -vvv` and read the "Offering" lines; console break-glass remains the recovery path                               |
+| Symptom | Likely cause | Action |
+| --- | --- | --- |
+| `ConnectionRefusedError … 2575` or `service "postgres" is not running` | Stack is down (a previous gate ended in `make down`) | `make up`, then `make ps` |
+| Integration tests skip: "PostgreSQL not reachable" | Postgres container not running | `make db-up` or `make up` |
+| Feed raises mid-send | Listener-side exception or teardown reset | `docker compose logs mllp --tail 40`; client no longer masks teardown errors, so the traceback shows the real failure |
+| Counts higher than a gate predicts | Volume persists across `down`/`up`; earlier gates' rows remain | Compute expected counts including prior rows, or `make db-clean` for a pristine gate |
+| No guest IPv4 after provisioning | KVP reports late; bootstrap still running | Wait; or tailnet name; or Hyper-V console `ip -4 addr` |
+| Management IP unreachable right after bring-up | NIC is hot-added only after bootstrap confirmation (step 9/10) | Expected until step 9/10 completes |
+| Rebuilt seed does not reconfigure an existing VM | `instance-id` equals VM name; cloud-init runs once per instance | Provision the next free VM name |
+| `Start-VM` fails 0x80070005 after seed rebuild | Rebuilt VHDX lost the per-VM SID ACE | Scripts re-grant; if manual, `icacls` the VM SID |
+| PowerShell script dies on first ssh probe | Windows PowerShell 5.1 turns native stderr into terminating errors under EAP=Stop | Scripts wrap probes with an EAP guard; keep it when editing |
+| pre-commit "fix end of files"/"trailing whitespace" Failed on first pass | The hooks fixed real bytes (missing final newline, trailing spaces); that is their job | `git add -u`, re-run pre-commit, then commit |
+| SSH "Permission denied" right after a host restart | A reconnecting VPN/agent can change which keys the client offers or which host you reach | `ssh -vvv` and read the "Offering" lines; console break-glass remains the recovery path |
 
 ## VM platform reference
 
-Provisioning, seed handling, reachability matrix and platform verification live in [infra/README.md](../infra/README.md). The console break-glass password exists for network/SSH failure; SSH remains key-only.
+Provisioning, seed handling, reachability matrix and platform verification live in infra/README.md. The console break-glass password exists for network/SSH failure; SSH remains key-only.
 
 ## Escalation path
 
@@ -56,7 +56,7 @@ Console degraded banner → `make ps` → `docker compose logs <service>` → pl
 
 ## Run history persistence
 
-`make pipeline` and `make dagster-up` set `DAGSTER_HOME` to the gitignored `.dagster_home/` so run history survives restarts and the console (Stage 8c-b) can read it. Without it Dagster uses a temporary directory that is deleted on exit.
+`make pipeline` and `make dagster-up` set `DAGSTER_HOME` to the gitignored `.dagster_home/` so run history survives restarts and the console can read it. Without it Dagster uses a temporary directory that is deleted on exit.
 
 ## Federated sign-in (OIDC)
 
@@ -64,7 +64,7 @@ Set provider client id/secret pairs in `.env` (see `.env.example`); a provider w
 
 ## Console operator actions
 
-Operators and admins can send a synthetic batch and run gate, promote, publish from the dashboard; both are CSRF-protected and audited. Run history lives in the Dagster UI (`make dagster-up`, 127.0.0.1:3000), linked from the dashboard.
+Operators and admins work from `/console/simulator`: generate a synthetic batch (count 1–500, seed, malformed ratio 0–1) and run gate, promote, publish. Both are CSRF-protected and audited against the signed-in account; out-of-range input returns 422 with field messages. Run history is at `/console/runs`; the Dagster UI (`make dagster-up`, 127.0.0.1:3000) carries logs and asset lineage.
 
 ## Remote GUI review and federated sign-in
 
@@ -77,14 +77,14 @@ Federated sign-in buttons appear on `/login` only for providers whose credential
 Create one OAuth application per provider, each with redirect URI
 `https://<host>.ts.net/auth/<provider>/callback`, then set these six variables in `.env`:
 
-| Variable                    | Where it comes from                                            |
-| --------------------------- | -------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`        | Google Cloud Console → OAuth client ID (Web application)      |
-| `GOOGLE_CLIENT_SECRET`    | same OAuth client                                              |
-| `MICROSOFT_CLIENT_ID`     | Microsoft Entra → App registration → Application (client) ID |
-| `MICROSOFT_CLIENT_SECRET` | same app → Certificates & secrets → client secret value      |
-| `GITHUB_CLIENT_ID`        | GitHub → Settings → Developer settings → OAuth Apps         |
-| `GITHUB_CLIENT_SECRET`    | same OAuth App → generated client secret                      |
+| Variable | Where it comes from |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | Google Cloud Console → OAuth client ID (Web application) |
+| `GOOGLE_CLIENT_SECRET` | same OAuth client |
+| `MICROSOFT_CLIENT_ID` | Microsoft Entra → App registration → Application (client) ID |
+| `MICROSOFT_CLIENT_SECRET` | same app → Certificates & secrets → client secret value |
+| `GITHUB_CLIENT_ID` | GitHub → Settings → Developer settings → OAuth Apps |
+| `GITHUB_CLIENT_SECRET` | same OAuth App → generated client secret |
 
 Leave a pair empty to hide that provider. The browser reaches the ts.net callback over the
 tailnet; the VM exchanges the code server-side over its internet route. `SECRET_KEY` signs the
@@ -106,7 +106,7 @@ window and turn it off afterwards.
 Bootstrap the first admin on the lab VM: `uv run python -m hios.auth bootstrap-admin`
 (prompts for email and password; creates the account as admin, or promotes an existing
 account — a supplied password is ignored when promoting). Admins manage accounts at
-`/console/users`: change role (viewer/operator/admin) or deactivate/reactivate. You cannot
+`/admin/users`: change role (viewer/operator/admin) or deactivate/reactivate. You cannot
 change your own role or active status, so at least one active admin always remains.
 Deactivation immediately invalidates the account's existing sessions. All changes are audited.
 
@@ -173,7 +173,7 @@ sudo systemctl restart chrony
 
 Registration is **open** by decision (2026-12-10): visitors may self-register as `viewer`;
 the synthetic-data banner and the audit trail are the controls, and admins manage roles at
-`/console/users`. `POST /login` and `POST /register` are rate-limited to 10 attempts per
+`/admin/users`. `POST /login` and `POST /register` are rate-limited to 10 attempts per
 5 minutes per client IP, per route (in-memory, per process; resets on restart). Rejections
 return 429 and log the key; they never write to the audit table. Client IPs rely on uvicorn
 honouring `X-Forwarded-For` from the loopback-connected tailscaled (host networking).
@@ -183,15 +183,15 @@ public, including `/register` and `/auth/*`. Enable only for a demo window, afte
 hardening gates are green:
 
 ```bash
-    sudo tailscale funnel --bg --https=443 http://127.0.0.1:8000
-    tailscale funnel status
+sudo tailscale funnel --bg --https=443 http://127.0.0.1:8000
+tailscale funnel status
 ```
 
 Return to tailnet-only afterwards:
 
 ```bash
-    sudo tailscale funnel --https=443 off
-    sudo tailscale serve --bg --https=443 http://127.0.0.1:8000
+sudo tailscale funnel --https=443 off
+sudo tailscale serve --bg --https=443 http://127.0.0.1:8000
 ```
 
 The Dagster UI is never Funnel-exposed; it stays loopback-bound with the SSH-forward path.

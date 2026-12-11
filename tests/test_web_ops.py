@@ -1,4 +1,4 @@
-"""Acceptance tests: operations page, operator trigger + refresh fragments (MLLP send faked)."""
+"""Acceptance tests: simulator page, run trigger + refresh fragments (MLLP send faked)."""
 
 from collections.abc import Iterator
 
@@ -43,8 +43,8 @@ def op_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
         yield client
 
 
-def test_operations_page_for_operator(op_client: TestClient) -> None:
-    r = op_client.get("/console/operations")
+def test_simulator_page_for_operator(op_client: TestClient) -> None:
+    r = op_client.get("/console/simulator")
     assert r.status_code == 200
     assert "Send batch" in r.text
     assert "Gate, promote, publish" in r.text
@@ -54,22 +54,22 @@ def test_dashboard_has_no_operator_forms(op_client: TestClient) -> None:
     r = op_client.get("/console")
     assert r.status_code == 200
     assert "Send batch" not in r.text
-    assert "/console/operations" in r.text
+    assert "/console/simulator" in r.text
 
 
-def test_operations_page_forbidden_for_viewer(pg_engine) -> None:
+def test_simulator_page_forbidden_for_viewer(pg_engine) -> None:
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
         user = register_user(session, email="view@example.org", password="pw-v", role="viewer")
         _row, raw = create_session(session, user)
     with TestClient(create_app(session_factory=factory)) as client:
         client.cookies.set("hios_session", raw)
-        assert client.get("/console/operations").status_code == 403
+        assert client.get("/console/simulator").status_code == 403
 
 
-def test_simulator_trigger_reports_counts(op_client: TestClient) -> None:
+def test_run_trigger_reports_counts(op_client: TestClient) -> None:
     r = op_client.post(
-        "/console/simulator",
+        "/console/runs",
         data={
             "count": 3,
             "seed": 7,
@@ -81,8 +81,26 @@ def test_simulator_trigger_reports_counts(op_client: TestClient) -> None:
     assert "Generated 3" in r.text
 
 
-def test_simulator_requires_csrf(op_client: TestClient) -> None:
-    assert op_client.post("/console/simulator", data={"count": 3}).status_code == 403
+def test_run_trigger_requires_csrf(op_client: TestClient) -> None:
+    assert op_client.post("/console/runs", data={"count": 3}).status_code == 403
+
+
+def test_run_trigger_rejects_count_above_maximum(op_client: TestClient) -> None:
+    r = op_client.post(
+        "/console/runs",
+        data={"count": 501, "csrf_token": op_client.cookies["hios_csrf"]},
+    )
+    assert r.status_code == 422
+    assert "count:" in r.text
+
+
+def test_run_trigger_rejects_ratio_out_of_range(op_client: TestClient) -> None:
+    r = op_client.post(
+        "/console/runs",
+        data={"count": 3, "malformed_ratio": 1.5, "csrf_token": op_client.cookies["hios_csrf"]},
+    )
+    assert r.status_code == 422
+    assert "malformed_ratio:" in r.text
 
 
 def test_refresh_promotes_and_publishes(op_client: TestClient, pg_engine) -> None:

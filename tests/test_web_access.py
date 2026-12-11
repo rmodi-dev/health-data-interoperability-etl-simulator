@@ -1,4 +1,4 @@
-"""Every console route rejects anonymous callers before touching data.
+"""Every console and admin page rejects anonymous callers before touching data.
 
 These are unit tests: with no session cookie the middleware never opens a
 database connection, so the guards are provable without PostgreSQL.
@@ -18,6 +18,8 @@ CONSOLE_PATHS = [
     "/console/fhir",
     "/console/results/00000000-0000-0000-0000-000000000000",
     "/console/fhir/Observation/abc",
+    "/console/simulator",
+    "/admin/users",
 ]
 
 
