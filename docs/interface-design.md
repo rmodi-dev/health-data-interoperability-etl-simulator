@@ -60,3 +60,21 @@ Semantic landmarks, labelled inputs, visible focus, table headers scoped; colour
 ## Out of scope for the console
 
 Write access to FHIR (read-only by design); direct SQL editing; orchestration authoring (Dagster's own UI covers ops detail).
+
+## FHIR read API (Stage 9, ADR 0005)
+
+Separate from the HTML browse at `/console/fhir`. Media type `application/fhir+json`;
+authenticated (viewer+), read-only, audited. Anonymous callers get `401` with an
+OperationOutcome.
+
+| Route | Purpose | Notes |
+|---|---|---|
+| `GET /fhir/metadata` | CapabilityStatement | R4B (4.3.0); declares only implemented interactions and search parameters |
+| `GET /fhir/{type}` | Type search → Bundle `searchset` | `Patient`: `identifier`; `Specimen`/`Observation`/`DiagnosticReport`: `patient`; all: `_count` (1–100, default 20) |
+| `GET /fhir/{type}/{id}` | Read latest version | `404` OperationOutcome when not published |
+
+Supported types: Patient, Specimen, Observation, DiagnosticReport. Unsupported types
+return `404`; unsupported search parameters return `400` rather than being ignored.
+`patient` matches `subject.reference` exactly; `identifier` matches the first
+identifier value written by the projection. The profile urn is reported as
+documentation, not as a canonical `profile`.

@@ -42,3 +42,13 @@ Synthetic data everywhere, labelled as such. No benchmark, uptime or throughput 
 ## Deferred additions (after the initial plan)
 
 - Authenticated reverse proxy for the Dagster UI (console-session-gated, websocket-aware), replacing the SSH-forward workaround for remote deep-UI access. Approved in principle 2026-12-08; to be scheduled after Stage 11.
+
+## Amendments
+
+- **FR-11 (amended 2026-12-12, ADR 0005).** The original row reads "Public read-only
+  FHIR API over Tailscale Funnel; no public write surface", verified from a mobile
+  network. Access is now **authenticated**: `/fhir/*` is publicly reachable over
+  Funnel but requires a console session (viewer+), returns `401` with an
+  OperationOutcome to anonymous callers, and audits every read and search. The
+  mobile-network gate is satisfied by signing in from off-tailnet and then reading
+  the endpoint. No write surface exists. See `docs/adr/0005-authenticated-public-fhir.md`.
