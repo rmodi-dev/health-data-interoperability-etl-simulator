@@ -21,7 +21,7 @@
   <nav>
     <a href="/" class="brand">HIOS</a>
     {% if user %}
-      <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Console</a>
+      <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Dashboard</a>
       {% if user.role in ["operator", "admin"] %}<a href="/console/simulator"{% if active_nav == "simulator" %} class="active" aria-current="page"{% endif %}>Simulator</a>{% endif %}
       {% if user.role in ["operator", "admin"] %}<a href="/console/upload"{% if active_nav == "upload" %} class="active" aria-current="page"{% endif %}>Upload</a>{% endif %}
       <a href="/console/findings"{% if active_nav == "findings" %} class="active" aria-current="page"{% endif %}>Findings</a>
@@ -29,7 +29,7 @@
       <a href="/console/fhir"{% if active_nav == "fhir" %} class="active" aria-current="page"{% endif %}>FHIR</a>
       <a href="/console/messages"{% if active_nav == "messages" %} class="active" aria-current="page"{% endif %}>Messages</a>
       <a href="/console/runs"{% if active_nav == "runs" %} class="active" aria-current="page"{% endif %}>Runs</a>
-      {% if user.role == "admin" and dagster_ui_url %}<a href="{{ dagster_ui_url }}">Dagster UI</a>{% endif %}
+      {% if user.role == "admin" and dagster_ui_url %}<a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Dagster UI (opens in a new tab)">Dagster UI</a>{% endif %}
       {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
     {% else %}
       <a href="/login">Sign in</a>

@@ -15,9 +15,6 @@
 </table>
 {% endif %}
 {% if dagster_ui_url %}
-<p><a href="{{ dagster_ui_url }}">Open the Dagster UI</a> for logs and asset lineage.</p>
-{% if dagster_is_loopback %}
-<p class="hint">Admin link: this points at the VM's loopback. From your machine, open an SSH forward first — <code>ssh -N -L 3000:127.0.0.1:3000 hios@&lt;vm&gt;</code> — then the link resolves. Dagster is never exposed publicly.</p>
-{% endif %}
+<p><a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open the Dagster UI (opens in a new tab)">Open the Dagster UI</a> for logs and asset lineage.</p>
 {% endif %}
 {% endblock %}

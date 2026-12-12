@@ -83,3 +83,38 @@ def test_theme_toggle_and_script_present() -> None:
     assert 'id="theme-toggle"' in html
     assert "/static/theme.js" in html
     assert "hios-theme" in html  # pre-paint inline script reads the stored choice
+
+
+def test_dashboard_nav_label() -> None:
+    html = _render("base.html")
+    assert ">Dashboard</a>" in html
+    assert ">Console</a>" not in html
+
+
+def test_dagster_header_link_opens_in_new_tab() -> None:
+    html = _render("base.html", dagster_ui_url="https://dagster.example.org:8443")
+    assert 'target="_blank"' in html
+    assert 'rel="noopener noreferrer"' in html
+
+
+def test_runs_dagster_link_opens_in_new_tab() -> None:
+    html = _render(
+        "console/runs.html",
+        dagster_ui_url="https://dagster.example.org:8443",
+        available=True,
+        runs=[],
+    )
+    assert 'target="_blank"' in html
+    assert 'rel="noopener noreferrer"' in html
+
+
+def test_runs_page_has_single_ssh_hint() -> None:
+    # The global hint in base.html covers every page; runs.html must not add a second.
+    html = _render(
+        "console/runs.html",
+        dagster_ui_url="http://127.0.0.1:3000",
+        dagster_is_loopback=True,
+        available=True,
+        runs=[],
+    )
+    assert html.count('class="hint"') == 1
