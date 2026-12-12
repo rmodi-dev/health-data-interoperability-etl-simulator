@@ -196,3 +196,91 @@ sudo tailscale serve --bg --https=443 http://127.0.0.1:8000
 ```
 
 The Dagster UI is never Funnel-exposed; it stays loopback-bound with the SSH-forward path.
+
+## Testing the FHIR API with an HTTP client
+
+`/fhir/*` is authenticated by the **console session cookie** (`hios_session`), not by a
+bearer token or API key (ADR 0005). Any HTTP client works — Bruno keeps collections as
+local files, Postman and Insomnia are equally usable but need an account for saved
+collections. A client with no session receives `401` with an OperationOutcome; that is
+the API working, not failing.
+
+Use the HTTPS URL (`https://<host>.ts.net`), not `http://127.0.0.1:8000`: behind the
+TLS-terminating proxy the session cookie is flagged `Secure`.
+
+### Option A — reuse a browser session (quickest)
+
+1. Sign in to the console in your browser.
+2. Open DevTools → Application (Chrome) / Storage (Firefox) → Cookies → the site.
+3. Copy the **value** of `hios_session`. It is `HttpOnly`, so page JavaScript cannot read
+   it, but DevTools can.
+4. In your client, add the request header `Cookie: hios_session=<value>` and send
+   `GET /fhir/metadata`.
+
+The cookie is a credential: do not paste it into a shared collection, a screenshot or
+the repo. Sessions expire after 12 hours.
+
+### Option B — sign in from the client itself
+
+Both Postman and Insomnia keep a cookie jar per workspace, so the session persists
+across requests once set.
+
+1. `GET https://<host>.ts.net/login` — returns 200 and sets the `hios_csrf` cookie.
+2. Open the client's cookie manager and copy the `hios_csrf` value.
+3. `POST https://<host>.ts.net/login` with `Content-Type: application/x-www-form-urlencoded`
+   and body fields `email`, `password`, `csrf_token=<hios_csrf value>`.
+4. The response is `303` and sets `hios_session`; the jar stores it. Turn off
+   "follow redirects" if you want to inspect the 303 rather than the page it leads to.
+5. Send the FHIR requests below; no further auth steps are needed.
+
+`POST /login` is rate-limited to 10 attempts per 5 minutes per client IP. Repeated
+sign-ins during testing can return `429`; wait, or reuse the session from step 4.
+`SameSite=Lax` is a browser rule and does not restrict a non-browser client.
+
+### curl (no install, reproducible)
+
+```bash
+BASE=https://<host>.ts.net
+JAR=$(mktemp)
+read -rsp 'Password: ' PW; echo
+curl -s -c "$JAR" -o /dev/null "$BASE/login"
+CSRF=$(grep hios_csrf "$JAR" | awk '{print $NF}')
+curl -s -b "$JAR" -c "$JAR" -o /dev/null -w 'login=%{http_code}\n' \
+  -X POST "$BASE/login" \
+  --data-urlencode "email=reviewer@example.org" \
+  --data-urlencode "password=$PW" \
+  --data-urlencode "csrf_token=$CSRF"
+curl -s -b "$JAR" -H 'Accept: application/fhir+json' "$BASE/fhir/metadata"
+rm -f "$JAR"
+```
+
+`login=303` means the session was issued. The jar file holds a live credential — the
+`rm` at the end is deliberate. Use a throwaway reviewer account, not an admin.
+
+### Requests
+
+| Method and path | Purpose | Query parameters |
+| --- | --- | --- |
+| `GET /fhir/metadata` | CapabilityStatement (R4B 4.3.0) | none |
+| `GET /fhir/Patient` | Search patients | `identifier`, `_count` |
+| `GET /fhir/Observation` | Search observations | `patient`, `_count` |
+| `GET /fhir/Specimen` | Search specimens | `patient`, `_count` |
+| `GET /fhir/DiagnosticReport` | Search reports | `patient`, `_count` |
+| `GET /fhir/{type}/{id}` | Read one resource | none |
+
+`patient` matches `subject.reference` exactly (`Patient/<id>`); `identifier` matches the
+first identifier value written by the projection; `_count` is 1–100, default 20.
+Responses are always `application/fhir+json` — the server does not negotiate on `Accept`,
+so sending the header is convention, not a requirement. Every read and search writes an
+audit row naming the account.
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| 200 | resource or Bundle | success |
+| 400 | OperationOutcome | unknown search parameter, or `_count` invalid |
+| 401 | OperationOutcome | no session — sign in first |
+| 404 | OperationOutcome | unsupported resource type, or nothing published under that id |
+
+Search parameters on a **read** are ignored, not rejected, per FHIR. There is no write
+surface: only `read` and `search-type` are implemented and declared. Machine-to-machine
+tokens are not offered; adding them would need a new ADR.
