@@ -13,7 +13,7 @@
     <button type="submit">Send batch</button>
   </form>
   <div id="sim-result"></div>
-  <p>Re-sending an existing seed replays the same message identifiers; landing is idempotent, so no new rows appear. Use a fresh seed to add data.</p>
+  <p>This launches a Dagster run of <code>simulate_feed_job</code>; the panel below polls its status and log tail until the run finishes. Dagster must be running (<code>make dagster-up</code>). Re-using a seed replays the same message identifiers, so landing stays idempotent.</p>
 </section>
 <section>
   <h2>Refresh pipeline</h2>

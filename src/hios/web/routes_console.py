@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from hios.db.session import session_scope
-from hios.web import queries
+from hios.web import dagster, queries
 from hios.web.deps import current_user, render, session_factory
 from hios.web.runs import fetch_runs
 
@@ -26,6 +26,24 @@ def _signed_in(request: Request) -> bool:
 
 def _to_login() -> RedirectResponse:
     return RedirectResponse("/login", status_code=303)
+
+
+def _run_context(run_id: str) -> dict:
+    """Run state plus a log tail; polling continues unless the run is terminal."""
+    state = dagster.fetch_run(run_id)
+    logs = (
+        dagster.fetch_logs(run_id) if state["run"] is not None else {"logs": [], "truncated": False}
+    )
+    run = state["run"]
+    poll = not state["not_found"] and not (run is not None and run["terminal"])
+    return {
+        "run_id": run_id,
+        "run": run,
+        "error": state["error"],
+        "logs": logs["logs"],
+        "truncated": logs["truncated"],
+        "poll": poll,
+    }
 
 
 @router.get("")
@@ -52,6 +70,26 @@ def runs(request: Request):
     if not _signed_in(request):
         return _to_login()
     return render(request, "console/runs.html", **fetch_runs())
+
+
+@router.get("/runs/{run_id}")
+def run_detail(request: Request, run_id: str):
+    if not _signed_in(request):
+        return _to_login()
+    context = _run_context(run_id)
+    if context["run"] is None and context["error"] == "invalid run id":
+        raise HTTPException(status_code=404, detail="run not found")
+    state = dagster.fetch_run(run_id)
+    if state["not_found"]:
+        raise HTTPException(status_code=404, detail="run not found")
+    return render(request, "console/run_detail.html", **context)
+
+
+@router.get("/runs/{run_id}/status")
+def run_status(request: Request, run_id: str):
+    if not _signed_in(request):
+        return _to_login()
+    return render(request, "console/run_panel.html", **_run_context(run_id))
 
 
 @router.get("/findings")

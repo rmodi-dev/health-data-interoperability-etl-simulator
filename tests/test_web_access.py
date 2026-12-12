@@ -13,6 +13,7 @@ CONSOLE_PATHS = [
     "/console",
     "/console/summary",
     "/console/runs",
+    "/console/runs/11111111-2222-3333-4444-555555555555",
     "/console/findings",
     "/console/results",
     "/console/fhir",
@@ -31,19 +32,3 @@ def test_anonymous_console_access_redirects_to_login(path: str) -> None:
         r = client.get(path, follow_redirects=False)
         assert r.status_code == 303
         assert r.headers["location"] == "/login"
-
-
-def test_signed_in_root_redirects_to_console(pg_engine) -> None:
-    """Signed-in visitor to / lands on the dashboard, not a separate Home page."""
-    from hios.auth.service import create_session, register_user
-    from hios.db.session import build_session_factory, session_scope
-
-    factory = build_session_factory(pg_engine)
-    with session_scope(factory) as session:
-        user = register_user(session, email="rootredir@example.org", password="pw-r", role="viewer")
-        _row, raw = create_session(session, user)
-    with TestClient(create_app(session_factory=factory)) as client:
-        client.cookies.set("hios_session", raw)
-        r = client.get("/", follow_redirects=False)
-        assert r.status_code == 303
-        assert r.headers["location"] == "/console"

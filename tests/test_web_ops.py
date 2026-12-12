@@ -1,4 +1,4 @@
-"""Acceptance tests: simulator page, run trigger + refresh fragments (MLLP send faked)."""
+"""Acceptance tests: simulator launches a Dagster run; refresh runs in place."""
 
 from collections.abc import Iterator
 
@@ -11,10 +11,12 @@ from hios.db.models import FhirResource, LabResult
 from hios.db.repository import land_message, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.ingest.hl7 import parse_oru_r01
-from hios.web import routes_ops
+from hios.web import dagster
 from hios.web.app import create_app
 
 pytestmark = pytest.mark.integration
+
+RID = "11111111-2222-3333-4444-555555555555"
 
 
 def _oru(control_id: str) -> str:
@@ -27,12 +29,32 @@ def _oru(control_id: str) -> str:
     )
 
 
+def _running_state() -> dict:
+    return {
+        "available": True,
+        "not_found": False,
+        "error": None,
+        "run": {
+            "run_id": RID,
+            "status": "QUEUED",
+            "job": "simulate_feed_job",
+            "has_stats": True,
+            "steps_succeeded": 0,
+            "steps_failed": 0,
+            "materializations": 0,
+            "terminal": False,
+        },
+    }
+
+
 @pytest.fixture
 def op_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
-    def fake_send(payloads, host, port):
-        return {"aa": len(payloads), "ae": 0}
-
-    monkeypatch.setattr(routes_ops, "send_batch", fake_send)
+    monkeypatch.setattr(
+        dagster,
+        "launch_feed_run",
+        lambda **kw: {"ok": True, "run_id": RID, "status": "QUEUED", "error": None},
+    )
+    monkeypatch.setattr(dagster, "fetch_run", lambda run_id: _running_state())
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
         user = register_user(session, email="op@example.org", password="pw-op", role="operator")
@@ -67,7 +89,7 @@ def test_simulator_page_forbidden_for_viewer(pg_engine) -> None:
         assert client.get("/console/simulator").status_code == 403
 
 
-def test_run_trigger_reports_counts(op_client: TestClient) -> None:
+def test_run_trigger_launches_dagster_run(op_client: TestClient) -> None:
     r = op_client.post(
         "/console/runs",
         data={
@@ -78,7 +100,22 @@ def test_run_trigger_reports_counts(op_client: TestClient) -> None:
         },
     )
     assert r.status_code == 200
-    assert "Generated 3" in r.text
+    assert f'hx-get="/console/runs/{RID}/status"' in r.text
+    assert 'hx-trigger="every 2s"' in r.text
+
+
+def test_run_trigger_degraded_when_dagster_down(op_client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(
+        dagster,
+        "launch_feed_run",
+        lambda **kw: {"ok": False, "run_id": None, "status": None, "error": "Dagster unreachable"},
+    )
+    r = op_client.post(
+        "/console/runs",
+        data={"count": 3, "csrf_token": op_client.cookies["hios_csrf"]},
+    )
+    assert r.status_code == 502
+    assert "Dagster unreachable" in r.text
 
 
 def test_run_trigger_requires_csrf(op_client: TestClient) -> None:
@@ -87,8 +124,7 @@ def test_run_trigger_requires_csrf(op_client: TestClient) -> None:
 
 def test_run_trigger_rejects_count_above_maximum(op_client: TestClient) -> None:
     r = op_client.post(
-        "/console/runs",
-        data={"count": 501, "csrf_token": op_client.cookies["hios_csrf"]},
+        "/console/runs", data={"count": 501, "csrf_token": op_client.cookies["hios_csrf"]}
     )
     assert r.status_code == 422
     assert "count:" in r.text

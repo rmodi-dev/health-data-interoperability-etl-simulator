@@ -1,0 +1,19 @@
+{% if error and not run_id %}
+<p class="error" role="alert">{{ error }}</p>
+{% else %}
+<div id="run-panel"{% if poll %} hx-get="/console/runs/{{ run_id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <p>Run <code>{{ run_id[:8] }}</code>{% if run %} — <span class="badge badge-{{ run.status|lower }}">{{ run.status }}</span>{% if run.job %} · {{ run.job }}{% endif %}{% elif error %} — status unavailable{% else %} — launch accepted; awaiting first status{% endif %}.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if run and run.has_stats %}
+  <p>Steps succeeded: {{ run.steps_succeeded }} · failed: {{ run.steps_failed }} · materializations: {{ run.materializations }}.</p>
+  {% endif %}
+  {% if logs %}
+  <pre>{% for line in logs %}{{ line.timestamp }} {{ line.level }} {{ line.message }}
+{% endfor %}</pre>
+  {% if truncated %}<p class="hint">Showing the last {{ logs|length }} log line(s) of the fetched window.</p>{% endif %}
+  {% else %}
+  <p class="hint">No log messages yet.</p>
+  {% endif %}
+  <p><a href="/console/runs/{{ run_id }}">Open run detail</a></p>
+</div>
+{% endif %}

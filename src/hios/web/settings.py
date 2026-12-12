@@ -5,6 +5,8 @@ SECRET_KEY signs the transient Authlib state cookie (set a strong value outside 
 PUBLIC_BASE_URL is the URL browsers use; OIDC redirect_uri is built from it so it
 matches provider-registered callbacks exactly, independent of proxy headers.
 MICROSOFT_TENANT_ID must be concrete ("consumers" or a tenant ID) for iss validation.
+The Dagster selector names default to this repo's single code location, verified
+by GraphQL introspection; override them if the code location is renamed.
 """
 
 from __future__ import annotations
@@ -27,6 +29,9 @@ class WebSettings(BaseSettings):
     github_client_secret: SecretStr = SecretStr("")
     dagster_ui_url: str = "http://127.0.0.1:3000"
     dagster_graphql_url: str = "http://127.0.0.1:3000/graphql"
+    dagster_job_name: str = "simulate_feed_job"
+    dagster_repository_name: str = "__repository__"
+    dagster_location_name: str = "hios.pipeline.assets"
 
     def oauth_clients(self) -> dict[str, tuple[str, str]]:
         clients: dict[str, tuple[str, str]] = {}
