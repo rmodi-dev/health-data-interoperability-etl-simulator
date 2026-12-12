@@ -14,6 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from hios.auth.oidc import PROVIDER_LABELS, build_oauth
 from hios.auth.service import resolve_session
 from hios.db.session import session_scope
+from hios.request_context import reset_client_ip, set_client_ip
 from hios.web.deps import SESSION_COOKIE, current_user, require_role, require_user
 from hios.web.deps import session_factory as get_session_factory
 from hios.web.ratelimit import RateLimiter
@@ -69,12 +70,18 @@ def create_app(
 
     @app.middleware("http")
     async def load_session(request: Request, call_next):
-        request.state.user = None
-        token = request.cookies.get(SESSION_COOKIE)
-        if token:
-            with session_scope(get_session_factory(request)) as session:
-                request.state.user = resolve_session(session, token)
-        return await call_next(request)
+        # Bind the client address before call_next so every downstream audit write
+        # is attributed, including writes inside synchronous endpoints.
+        token = set_client_ip(request.client.host if request.client else None)
+        try:
+            request.state.user = None
+            cookie = request.cookies.get(SESSION_COOKIE)
+            if cookie:
+                with session_scope(get_session_factory(request)) as session:
+                    request.state.user = resolve_session(session, cookie)
+            return await call_next(request)
+        finally:
+            reset_client_ip(token)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -82,7 +89,7 @@ def create_app(
 
     @app.get("/")
     def home(request: Request):
-        """Pure router: signed-in lands on the dashboard, anonymous on the login page.
+        """Pure router: signed-in lands on the dashboard, anonymous on login.
 
         There is no separate Home page — the header nav already lists every
         destination with role gating, so a bullet list of links would be redundant.

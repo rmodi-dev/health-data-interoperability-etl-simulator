@@ -325,3 +325,16 @@ audit row naming the account.
 Search parameters on a **read** are ignored, not rejected, per FHIR. There is no write
 surface: only `read` and `search-type` are implemented and declared. Machine-to-machine
 tokens are not offered; adding them would need a new ADR.
+
+## Audit trail
+
+Every security-relevant action appends a row to `auth.audit_log` naming the account, the action, a detail string, the client address and a UTC timestamp. The client address is bound per request and read by the audit writer, so actions performed inside service functions are attributed as well as route-level ones. Rows written outside an HTTP request (the `bootstrap-admin` CLI, scheduled work) carry a null address, as do rows predating migration 0004.
+
+Behind Tailscale the address is the visitor's own: tailscaled connects from loopback, uvicorn trusts that peer's forwarded headers, and the forwarded address becomes the client host.
+
+```bash
+docker compose exec -T postgres psql -U hios -d hios -c \
+  "select a.created_at, u.email, a.action, a.client_ip, a.detail from auth.audit_log a left join auth.app_user u on u.id = a.user_id order by a.created_at desc limit 20;"
+```
+
+FHIR capability reads are audited as `fhir_metadata`, alongside `fhir_read` and `fhir_search`. Anonymous requests are rejected with `401` and are **not** written to the audit table: an unauthenticated caller could otherwise grow the table without bound. Credential endpoints are rate-limited instead, and those rejections are logged rather than audited.

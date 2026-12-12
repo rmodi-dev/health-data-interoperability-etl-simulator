@@ -12,6 +12,7 @@ from hios.auth.models import ROLES, AppSession, AppUser, AuditLog, OidcIdentity
 from hios.auth.oidc import OidcIdentity as OidcIdentityInput
 from hios.auth.passwords import hash_password, verify_password
 from hios.auth.tokens import new_token, token_sha256
+from hios.request_context import current_client_ip
 
 ROLE_ORDER = {role: i for i, role in enumerate(ROLES)}
 
@@ -23,7 +24,21 @@ class AuthError(ValueError):
 def record_audit(
     session: Session, user_id: uuid.UUID | None, action: str, detail: str | None = None
 ) -> None:
-    session.add(AuditLog(id=uuid.uuid4(), user_id=user_id, action=action, detail=detail))
+    """Append an audit row, stamped with the current request's client address.
+
+    The address comes from request-scoped context rather than an argument, so writes
+    raised inside service functions are attributed too. It is None for CLI and other
+    non-request callers.
+    """
+    session.add(
+        AuditLog(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            action=action,
+            detail=detail,
+            client_ip=current_client_ip(),
+        )
+    )
     session.flush()
 
 
@@ -167,8 +182,11 @@ def list_users(session: Session) -> list[AppUser]:
 
 
 def set_user_role(session: Session, *, actor: AppUser, user_id: uuid.UUID, role: str) -> AppUser:
-    """Change another account's role. Self-modification is refused so an active
-    admin always remains (every HTTP caller is an active admin)."""
+    """Change another account's role.
+
+    Self-modification is refused so an active admin always remains (every HTTP
+    caller is an active admin).
+    """
     if role not in ROLE_ORDER:
         raise AuthError(f"unknown role {role!r}")
     if actor.id == user_id:
@@ -186,8 +204,11 @@ def set_user_role(session: Session, *, actor: AppUser, user_id: uuid.UUID, role:
 def set_user_active(
     session: Session, *, actor: AppUser, user_id: uuid.UUID, active: bool
 ) -> AppUser:
-    """Activate/deactivate another account. Deactivation immediately invalidates
-    the account's existing sessions (resolve_session checks is_active)."""
+    """Activate/deactivate another account.
+
+    Deactivation immediately invalidates the account's existing sessions
+    (resolve_session checks is_active).
+    """
     if actor.id == user_id:
         raise AuthError("cannot change your own active status")
     target = session.get(AppUser, user_id)

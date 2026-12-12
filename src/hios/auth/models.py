@@ -67,7 +67,12 @@ class AppSession(Base):
 
 
 class AuditLog(Base):
-    """Append-only record of security-relevant actions."""
+    """Append-only record of security-relevant actions, with the client address.
+
+    client_ip is null for rows written before migration 0004 and for actions taken
+    outside an HTTP request (CLI, scheduled work). 45 characters holds a full IPv6
+    text form.
+    """
 
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_log_user_id", "user_id"), {"schema": "auth"})
@@ -78,6 +83,7 @@ class AuditLog(Base):
     )
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     detail: Mapped[str | None] = mapped_column(String(512))
+    client_ip: Mapped[str | None] = mapped_column(String(45))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -44,8 +44,11 @@ def _base_url(request: Request) -> str:
 
 @router.get("/metadata")
 def metadata(request: Request):
-    if current_user(request) is None:
+    user = current_user(request)
+    if user is None:
         return _unauthorized()
+    with session_scope(session_factory(request)) as session:
+        record_audit(session, user.id, "fhir_metadata", "capability statement read")
     return _json(capability_statement(_base_url(request)))
 
 
