@@ -25,14 +25,19 @@ def client(pg_engine) -> Iterator[TestClient]:
         yield c
 
 
-def _rows(pg_engine, action: str) -> list[AuditLog]:
+def _all_rows(pg_engine) -> list[AuditLog]:
     with session_scope(build_session_factory(pg_engine)) as session:
-        return list(
-            session.execute(select(AuditLog).where(AuditLog.action == action)).scalars().all()
-        )
+        return list(session.execute(select(AuditLog)).scalars().all())
+
+
+def _rows(pg_engine, action: str) -> list[AuditLog]:
+    return [row for row in _all_rows(pg_engine) if row.action == action]
 
 
 def test_login_audit_records_client_ip(client: TestClient, pg_engine) -> None:
+    # The fixture already wrote a login row outside any request; compare only the
+    # rows this request adds, identified by id rather than by timestamp.
+    before = {row.id for row in _all_rows(pg_engine)}
     client.get("/login")
     r = client.post(
         "/login",
@@ -44,9 +49,17 @@ def test_login_audit_records_client_ip(client: TestClient, pg_engine) -> None:
         follow_redirects=False,
     )
     assert r.status_code == 303
-    rows = _rows(pg_engine, "login")
+    added = [row for row in _all_rows(pg_engine) if row.id not in before]
+    logins = [row for row in added if row.action == "login"]
+    assert len(logins) == 1
+    assert logins[0].client_ip == "testclient"
+
+
+def test_non_request_writes_have_no_client_ip(client: TestClient, pg_engine) -> None:
+    # register_user/create_session ran in the fixture, outside a request context.
+    rows = _rows(pg_engine, "register")
     assert rows
-    assert all(row.client_ip == "testclient" for row in rows)
+    assert all(row.client_ip is None for row in rows)
 
 
 def test_fhir_metadata_is_audited(client: TestClient, pg_engine) -> None:
