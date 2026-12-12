@@ -18,17 +18,13 @@ make web           # web console on 127.0.0.1:8000 (foreground)
 make web-up        # web console container on 127.0.0.1:8000 (compose api service)
 ```
 
-## Backup and restore drill (Stage 10)
+## Backup and restore drill
 
-Plain-SQL dumps, restored with `ON_ERROR_STOP=1` so any error aborts rather than
-half-restoring. A dump recreates schemas and tables, so it restores only into an
-**empty** database; `make db-restore` refuses otherwise via `hios.ops assert-empty`.
+Dumps are plain SQL, restored with `ON_ERROR_STOP=1` so a failing statement aborts rather than leaving a partial database. Because a dump recreates schemas and tables, it restores only into an empty database; `make db-restore` refuses otherwise.
 
-Dumps contain password and session-token hashes. They are synthetic, but still
-credentials: `backups/` is gitignored and dumps are never committed. Only the count
-snapshots and the transcript belong in `docs/evidence/`.
+Dumps contain password and session-token hashes. The data is synthetic, but those are still credentials: `backups/` is gitignored and dumps are never committed. Count snapshots and the transcript belong in `docs/evidence/`.
 
-Run the drill with writers stopped, so the before/after snapshots are comparable.
+Stop the writers before starting so the before and after snapshots are comparable. Step 3 deletes the data volume — the dump taken in step 2 is what brings it back.
 
 ```bash
 # 0. quiesce: stop the api and mllp writers, keep postgres
@@ -63,13 +59,9 @@ make up && make web-up
 curl -s -o /dev/null -w 'healthz=%{http_code}\n' http://127.0.0.1:8000/healthz
 ```
 
-Expected: `COUNTS MATCH`, `alembic check` reporting no drift, `healthz=200`, and the
-console showing the same layer counts as before the drill. Capture the whole
-transcript — it is the Stage 10 evidence artifact.
+A passing drill prints `COUNTS MATCH`, reports no upgrade operations from `alembic check`, and returns `healthz=200`, with the console showing the same layer counts as before. A captured run is recorded in [docs/evidence/stage10-backup-restore.md](evidence/stage10-backup-restore.md).
 
-`make db-backup` writes to `backups/hios-<UTC timestamp>.sql` via a `.part` file that
-is renamed only on success, so a failed dump never masquerades as a usable backup.
-`make db-counts` prints the same JSON snapshot on demand.
+`make db-backup` writes `backups/hios-<UTC timestamp>.sql` through a `.part` file that is renamed only on success, so a failed dump never masquerades as a usable backup. `make db-counts` prints the same JSON snapshot on demand.
 
 ## Troubleshooting
 
