@@ -18,17 +18,58 @@ make web           # web console on 127.0.0.1:8000 (foreground)
 make web-up        # web console container on 127.0.0.1:8000 (compose api service)
 ```
 
-## Backup and restore (drill formalised in Stage 10)
+## Backup and restore drill (Stage 10)
+
+Plain-SQL dumps, restored with `ON_ERROR_STOP=1` so any error aborts rather than
+half-restoring. A dump recreates schemas and tables, so it restores only into an
+**empty** database; `make db-restore` refuses otherwise via `hios.ops assert-empty`.
+
+Dumps contain password and session-token hashes. They are synthetic, but still
+credentials: `backups/` is gitignored and dumps are never committed. Only the count
+snapshots and the transcript belong in `docs/evidence/`.
+
+Run the drill with writers stopped, so the before/after snapshots are comparable.
 
 ```bash
-mkdir -p backups
-docker compose exec -T postgres pg_dump -U hios -d hios > backups/hios-$(date +%Y%m%d).sql
-# restore into a fresh volume:
+# 0. quiesce: stop the api and mllp writers, keep postgres
+docker compose stop api mllp
+
+# 1. snapshot before
+uv run python -m hios.ops counts > /tmp/hios-before.json
+
+# 2. take the dump
+make db-backup                      # prints the path it wrote
+DUMP=$(ls -t backups/hios-*.sql | head -1)
+echo "$DUMP"
+
+# 3. destroy the volume and start an empty postgres (DESTRUCTIVE)
 make db-clean && make db-up
-docker compose exec -T postgres psql -U hios -d hios < backups/hios-<date>.sql
+
+# 4. the guard must pass on the fresh volume
+uv run python -m hios.ops assert-empty
+
+# 5. restore
+make db-restore FILE="$DUMP"
+
+# 6. snapshot after and compare — identical output is the proof
+uv run python -m hios.ops counts > /tmp/hios-after.json
+diff /tmp/hios-before.json /tmp/hios-after.json && echo "COUNTS MATCH"
+
+# 7. schema agrees with the models
+uv run alembic check
+
+# 8. bring the stack back and confirm the app reads the restored data
+make up && make web-up
+curl -s -o /dev/null -w 'healthz=%{http_code}\n' http://127.0.0.1:8000/healthz
 ```
 
-`backups/` is gitignored. Treat dumps as synthetic-data artifacts, still private.
+Expected: `COUNTS MATCH`, `alembic check` reporting no drift, `healthz=200`, and the
+console showing the same layer counts as before the drill. Capture the whole
+transcript — it is the Stage 10 evidence artifact.
+
+`make db-backup` writes to `backups/hios-<UTC timestamp>.sql` via a `.part` file that
+is renamed only on success, so a failed dump never masquerades as a usable backup.
+`make db-counts` prints the same JSON snapshot on demand.
 
 ## Troubleshooting
 

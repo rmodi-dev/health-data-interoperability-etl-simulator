@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,6 +77,24 @@ db-migrate-check: ## Fail if models and the migrated database disagree
 db-history: ## Show migration history
 	@test -f alembic.ini || { echo "alembic.ini not present yet - migrations land with the data-layer stage."; exit 1; }
 	@uv run alembic history --verbose
+
+db-backup: ## Dump the database to backups/ (plain SQL, UTC timestamp)
+	@mkdir -p backups
+	@set -e; f=backups/hios-$$(date -u +%Y%m%d-%H%M%S).sql; \
+	 docker compose exec -T postgres sh -c 'pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" --no-owner --no-privileges' > "$$f.part"; \
+	 test -s "$$f.part"; \
+	 mv "$$f.part" "$$f"; \
+	 echo "wrote $$f ($$(wc -c < "$$f") bytes)"
+
+db-restore: ## Restore a dump into an EMPTY database: make db-restore FILE=backups/x.sql
+	@test -n "$(FILE)" || { echo "usage: make db-restore FILE=backups/<name>.sql" >&2; exit 2; }
+	@test -s "$(FILE)" || { echo "no such dump: $(FILE)" >&2; exit 1; }
+	@uv run python -m hios.ops assert-empty
+	@docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$(FILE)"
+	@echo "restored $(FILE)"
+
+db-counts: ## Print row counts per application table (JSON)
+	@uv run python -m hios.ops counts
 
 # --- Full stack (postgres + mllp; loopback-only) ---
 up: ## Start the full stack (detached)
