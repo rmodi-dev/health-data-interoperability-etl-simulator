@@ -98,7 +98,12 @@ def test_unknown_type_and_param_rejected(fhir_client) -> None:
     r = client.get("/fhir/Observation", params={"bogus": "1"})
     assert r.status_code == 400
     assert r.json()["resourceType"] == "OperationOutcome"
-    assert client.get(f"/fhir/Patient/{patient}", params={"_count": "0"}).status_code == 400
+    # _count is a search parameter: it is validated on the search route.
+    assert client.get("/fhir/Patient", params={"_count": "0"}).status_code == 400
+    assert client.get("/fhir/Patient", params={"_count": "101"}).status_code == 400
+    assert client.get("/fhir/Patient", params={"_count": "abc"}).status_code == 400
+    # Read takes no search parameters; per FHIR they are ignored, not rejected.
+    assert client.get(f"/fhir/Patient/{patient}", params={"_count": "0"}).status_code == 200
 
 
 def test_missing_resource_is_operation_outcome(fhir_client) -> None:
