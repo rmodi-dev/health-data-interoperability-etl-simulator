@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -95,6 +95,13 @@ db-restore: ## Restore a dump into an EMPTY database: make db-restore FILE=backu
 
 db-counts: ## Print row counts per application table (JSON)
 	@uv run python -m hios.ops counts
+
+# --- Monitoring (opt-in profile; off by default) ---
+monitoring-up: ## Start Prometheus + postgres-exporter (monitoring profile)
+	@docker compose --profile monitoring up -d postgres-exporter prometheus
+
+monitoring-down: ## Stop and remove the monitoring containers (keep metrics volume)
+	@docker compose --profile monitoring rm -sf postgres-exporter prometheus
 
 # --- Full stack (postgres + mllp; loopback-only) ---
 up: ## Start the full stack (detached)

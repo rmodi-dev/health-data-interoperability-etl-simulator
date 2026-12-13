@@ -1,0 +1,61 @@
+"""Acceptance tests: the health page and its polling fragment."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hios.auth.service import create_session, register_user
+from hios.db.session import build_session_factory, session_scope
+from hios.web import health
+from hios.web.app import create_app
+
+pytestmark = pytest.mark.integration
+
+OK_MLLP = {"name": "mllp", "ok": True, "detail": "accepting connections at 127.0.0.1:2575"}
+OK_DAGSTER = {"name": "dagster", "ok": True, "detail": "GraphQL endpoint responding"}
+DOWN_DAGSTER = {"name": "dagster", "ok": False, "detail": "connection refused"}
+DOWN_MLLP = {"name": "mllp", "ok": False, "detail": "connection refused"}
+
+
+@pytest.fixture
+def client(pg_engine, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(health, "check_mllp", lambda *a, **k: OK_MLLP)
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: OK_DAGSTER)
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="health@example.org", password="pw-h", role="viewer")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as c:
+        c.cookies.set("hios_session", raw)
+        yield c
+
+
+def test_health_page_renders_checks(client: TestClient) -> None:
+    r = client.get("/console/health")
+    assert r.status_code == 200
+    assert "System health" in r.text
+    assert "badge-success" in r.text
+    assert 'hx-trigger="every 10s"' in r.text
+
+
+def test_health_status_fragment_renders(client: TestClient) -> None:
+    r = client.get("/console/health/status")
+    assert r.status_code == 200
+    assert "checked" in r.text
+    assert "hx-get" not in r.text
+
+
+def test_health_degraded_when_dagster_down(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
+    r = client.get("/console/health")
+    assert r.status_code == 200
+    assert "badge-failure" in r.text
+    assert "connection refused" in r.text
+
+
+def test_health_degraded_when_mllp_down(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(health, "check_mllp", lambda *a, **k: DOWN_MLLP)
+    r = client.get("/console/health/status")
+    assert r.status_code == 200
+    assert "down" in r.text

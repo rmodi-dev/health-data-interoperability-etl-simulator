@@ -1,0 +1,9 @@
+<p>{% if all_ok %}<span class="badge badge-success">all systems ok</span>{% else %}<span class="badge badge-failure">degraded</span>{% endif %} checked {{ checked_at }}</p>
+<table>
+  <thead><tr><th>Component</th><th>Status</th><th>Detail</th></tr></thead>
+  <tbody>
+    {% for c in checks %}
+    <tr><td>{{ c.name }}</td><td><span class="badge {% if c.ok %}badge-success{% else %}badge-failure{% endif %}">{{ "ok" if c.ok else "down" }}</span></td><td>{{ c.detail }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>

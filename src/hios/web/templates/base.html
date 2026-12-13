@@ -29,6 +29,7 @@
       <a href="/console/fhir"{% if active_nav == "fhir" %} class="active" aria-current="page"{% endif %}>FHIR</a>
       <a href="/console/messages"{% if active_nav == "messages" %} class="active" aria-current="page"{% endif %}>Messages</a>
       <a href="/console/runs"{% if active_nav == "runs" %} class="active" aria-current="page"{% endif %}>Runs</a>
+      <a href="/console/health"{% if active_nav == "health" %} class="active" aria-current="page"{% endif %}>Health</a>
       {% if user.role == "admin" and dagster_ui_url %}<a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Dagster UI (opens in a new tab)">Dagster UI</a>{% endif %}
       {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
     {% else %}

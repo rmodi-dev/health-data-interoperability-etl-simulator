@@ -65,6 +65,8 @@ def nav_key(path: str) -> str:
         return "fhir"
     if path.startswith("/console/messages"):
         return "messages"
+    if path.startswith("/console/health"):
+        return "health"
     if path.startswith("/console/runs"):
         return "runs"
     if path.startswith("/admin/users"):

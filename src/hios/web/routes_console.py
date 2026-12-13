@@ -8,10 +8,12 @@ import uuid
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from hios.config import Settings
 from hios.db.session import session_scope
-from hios.web import dagster, queries
+from hios.web import dagster, health, queries
 from hios.web.deps import current_user, render, session_factory
 from hios.web.runs import fetch_runs
+from hios.web.settings import WebSettings
 
 router = APIRouter(prefix="/console")
 
@@ -46,6 +48,17 @@ def _run_context(run_id: str) -> dict:
     }
 
 
+def _health_context(request: Request) -> dict:
+    settings = Settings()
+    web = WebSettings()
+    return health.run_checks(
+        _factory(request),
+        mllp_host=settings.mllp_host,
+        mllp_port=settings.mllp_port,
+        dagster_url=web.dagster_graphql_url,
+    )
+
+
 @router.get("")
 def dashboard(request: Request):
     if not _signed_in(request):
@@ -63,6 +76,20 @@ def summary(request: Request):
         counts = queries.layer_counts(session)
         severities = queries.severity_counts(session)
     return render(request, "console/summary.html", counts=counts, severities=severities)
+
+
+@router.get("/health")
+def health_page(request: Request):
+    if not _signed_in(request):
+        return _to_login()
+    return render(request, "console/health.html", **_health_context(request))
+
+
+@router.get("/health/status")
+def health_status(request: Request):
+    if not _signed_in(request):
+        return _to_login()
+    return render(request, "console/health_status.html", **_health_context(request))
 
 
 @router.get("/runs")

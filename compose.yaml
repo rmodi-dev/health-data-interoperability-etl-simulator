@@ -3,8 +3,10 @@
 # Compose V2 (plugin v5.8.1 on the lab VM).
 # SECURITY: every published port binds to 127.0.0.1 ONLY. Docker-published
 # ports bypass ufw, so the loopback bind - not the firewall - is the control.
-# Remote access rides the Tailscale mesh; the public demo (later stage) puts
-# Tailscale Funnel in front of the loopback-bound API.
+# Remote access rides the Tailscale mesh; the public demo puts Tailscale
+# Funnel in front of the loopback-bound API.
+# The monitoring profile (Prometheus + postgres-exporter) is opt-in:
+#   make monitoring-up / make monitoring-down
 # =============================================================================
 name: hios
 
@@ -75,8 +77,47 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: hios-postgres-exporter
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-hios}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (run: make env)}@postgres:5432/${POSTGRES_DB:-hios}?sslmode=disable"
+    ports:
+      - "127.0.0.1:9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 64m
+    networks:
+      - hios-net
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: hios-prometheus
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=24h"
+      - "--storage.tsdb.retention.size=256MB"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    depends_on:
+      postgres-exporter:
+        condition: service_started
+    mem_limit: 384m
+    networks:
+      - hios-net
+
 volumes:
   pgdata:
+  promdata:
 
 networks:
   hios-net:

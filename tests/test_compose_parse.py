@@ -51,3 +51,23 @@ def test_mllp_waits_for_healthy_postgres() -> None:
     assert mllp["depends_on"]["postgres"]["condition"] == "service_healthy"
     assert mllp["environment"]["POSTGRES_HOST"] == "postgres"
     assert mllp["container_name"] == "hios-mllp"
+
+
+def test_monitoring_profile_is_opt_in() -> None:
+    compose = _compose()
+    for name in ("prometheus", "postgres-exporter"):
+        assert compose["services"][name]["profiles"] == ["monitoring"]
+    for name in ("postgres", "mllp", "api"):
+        assert "profiles" not in compose["services"][name]
+
+
+def test_monitoring_services_are_memory_bounded() -> None:
+    compose = _compose()
+    prom = compose["services"]["prometheus"]
+    exporter = compose["services"]["postgres-exporter"]
+    assert prom["mem_limit"] == "384m"
+    assert exporter["mem_limit"] == "64m"
+    assert "--storage.tsdb.retention.time=24h" in prom["command"]
+    assert "--storage.tsdb.retention.size=256MB" in prom["command"]
+    assert "promdata" in compose["volumes"]
+    assert any(v.endswith(":ro") for v in prom["volumes"])

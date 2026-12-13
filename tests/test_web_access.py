@@ -22,6 +22,8 @@ CONSOLE_PATHS = [
     "/console/simulator",
     "/console/upload",
     "/console/messages",
+    "/console/health",
+    "/console/health/status",
     "/admin/users",
 ]
 

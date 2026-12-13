@@ -330,3 +330,19 @@ docker compose exec -T postgres psql -U hios -d hios -c \
 ```
 
 FHIR capability reads are audited as `fhir_metadata`, alongside `fhir_read` and `fhir_search`. Anonymous requests are rejected with `401` and are **not** written to the audit table: an unauthenticated caller could otherwise grow the table without bound. Credential endpoints are rate-limited instead, and those rejections are logged rather than audited.
+
+## Monitoring
+
+Two surfaces, deliberately separate. `/console/health` is always on: live probes of the database, the MLLP listener and Dagster, refreshed every 10 seconds, with failures shown as degraded status and the underlying error text. It needs no extra containers and no Docker socket.
+
+Metrics history is opt-in. `make monitoring-up` starts Prometheus (v3.17.0) and postgres-exporter (v0.21.1) under the `monitoring` Compose profile; `make up` never starts them. Prometheus is capped at 384 MiB with 24 h / 256 MB retention, the exporter at 64 MiB, so enabling them cannot starve Postgres or Dagster on the 8 GB VM. Both publish loopback-only (9090 and 9187); reach Prometheus from your machine with `ssh -N -L 9090:127.0.0.1:9090 hios@<vm>`.
+
+```bash
+make monitoring-up
+sleep 35   # first scrape interval is 30s
+curl -s http://127.0.0.1:9187/metrics | grep -m1 '^pg_up'
+curl -s http://127.0.0.1:9090/api/v1/targets | python3 -c "import json,sys; d=json.load(sys.stdin); print([(t['labels']['job'], t['health']) for t in d['data']['activeTargets']])"
+docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}'
+```
+
+Expect `pg_up 1` and both targets `up`. `make monitoring-down` stops and removes the two containers but keeps the `promdata` volume; delete it with `docker volume rm hios_promdata` if you want the metrics gone too. The exporter receives its connection string through `DATA_SOURCE_NAME`, which the 0.21 line keeps as the supported way to pass secrets by environment.
