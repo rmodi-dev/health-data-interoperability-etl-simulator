@@ -83,6 +83,16 @@ def create_app(
         finally:
             reset_client_ip(token)
 
+    @app.middleware("http")
+    async def no_store(request: Request, call_next):
+        # Signed-in pages and API payloads must not be replayed from a cache after
+        # sign-out. Static assets stay cacheable. Browsers that still restore such
+        # a page from bfcache are handled by the pageshow guard in base.html.
+        response = await call_next(request)
+        if not request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}

@@ -5,6 +5,7 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -78,6 +79,18 @@ def nav_key(path: str) -> str:
 
 def current_user(request: Request) -> AppUser | None:
     return getattr(request.state, "user", None)
+
+
+def login_redirect(request: Request) -> Response:
+    """Send an anonymous caller to sign-in.
+
+    htmx fragment requests get 401 with HX-Redirect instead of a 303: htmx does not
+    swap error responses by default, so a full login page can never land inside a
+    fragment slot, and the header asks the browser to navigate to sign-in.
+    """
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=401, headers={"HX-Redirect": "/login"})
+    return RedirectResponse("/login", status_code=303)
 
 
 def require_user(request: Request) -> AppUser:

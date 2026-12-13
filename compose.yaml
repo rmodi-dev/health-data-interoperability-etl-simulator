@@ -5,8 +5,8 @@
 # ports bypass ufw, so the loopback bind - not the firewall - is the control.
 # Remote access rides the Tailscale mesh; the public demo puts Tailscale
 # Funnel in front of the loopback-bound API.
-# The monitoring profile (Prometheus + postgres-exporter) is opt-in:
-#   make monitoring-up / make monitoring-down
+# Prometheus and postgres-exporter start with the stack and are memory-capped
+# so they cannot starve Postgres or Dagster on the 8 GB lab VM.
 # =============================================================================
 name: hios
 
@@ -80,7 +80,6 @@ services:
   postgres-exporter:
     image: prometheuscommunity/postgres-exporter:v0.21.1
     container_name: hios-postgres-exporter
-    profiles: ["monitoring"]
     restart: unless-stopped
     environment:
       DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-hios}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (run: make env)}@postgres:5432/${POSTGRES_DB:-hios}?sslmode=disable"
@@ -96,7 +95,6 @@ services:
   prometheus:
     image: prom/prometheus:v3.17.0
     container_name: hios-prometheus
-    profiles: ["monitoring"]
     restart: unless-stopped
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"

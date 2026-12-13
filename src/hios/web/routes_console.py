@@ -6,12 +6,11 @@ import json
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse
 
 from hios.config import Settings
 from hios.db.session import session_scope
 from hios.web import dagster, health, queries
-from hios.web.deps import current_user, render, session_factory
+from hios.web.deps import current_user, login_redirect, render, session_factory
 from hios.web.runs import fetch_runs
 from hios.web.settings import WebSettings
 
@@ -24,10 +23,6 @@ def _factory(request: Request):
 
 def _signed_in(request: Request) -> bool:
     return current_user(request) is not None
-
-
-def _to_login() -> RedirectResponse:
-    return RedirectResponse("/login", status_code=303)
 
 
 def _run_context(run_id: str) -> dict:
@@ -62,7 +57,7 @@ def _health_context(request: Request) -> dict:
 @router.get("")
 def dashboard(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
     return render(request, "console/dashboard.html", counts=counts)
@@ -71,7 +66,7 @@ def dashboard(request: Request):
 @router.get("/summary")
 def summary(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
         severities = queries.severity_counts(session)
@@ -81,28 +76,28 @@ def summary(request: Request):
 @router.get("/health")
 def health_page(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     return render(request, "console/health.html", **_health_context(request))
 
 
 @router.get("/health/status")
 def health_status(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     return render(request, "console/health_status.html", **_health_context(request))
 
 
 @router.get("/runs")
 def runs(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     return render(request, "console/runs.html", **fetch_runs())
 
 
 @router.get("/runs/{run_id}")
 def run_detail(request: Request, run_id: str):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     context = _run_context(run_id)
     if context["run"] is None and context["error"] == "invalid run id":
         raise HTTPException(status_code=404, detail="run not found")
@@ -115,7 +110,7 @@ def run_detail(request: Request, run_id: str):
 @router.get("/runs/{run_id}/status")
 def run_status(request: Request, run_id: str):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     return render(request, "console/run_panel.html", **_run_context(run_id))
 
 
@@ -127,7 +122,7 @@ def findings(
     severity: str | None = None,
 ):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         rows = queries.findings_rows(session, rule=rule, dimension=dimension, severity=severity)
     return render(
@@ -143,7 +138,7 @@ def findings(
 @router.get("/results")
 def results(request: Request):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         rows = queries.results_rows(session)
     return render(request, "console/results.html", rows=rows)
@@ -152,7 +147,7 @@ def results(request: Request):
 @router.get("/results/{result_id}")
 def result_lineage(request: Request, result_id: uuid.UUID):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         data = queries.lineage(session, result_id)
     if data is None:
@@ -163,7 +158,7 @@ def result_lineage(request: Request, result_id: uuid.UUID):
 @router.get("/fhir")
 def fhir_browse(request: Request, type: str = "Observation"):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         rows = queries.fhir_rows(session, type)
     return render(request, "console/fhir.html", rows=rows, rtype=type)
@@ -172,7 +167,7 @@ def fhir_browse(request: Request, type: str = "Observation"):
 @router.get("/fhir/{rtype}/{logical_id}")
 def fhir_detail(request: Request, rtype: str, logical_id: str):
     if not _signed_in(request):
-        return _to_login()
+        return login_redirect(request)
     with session_scope(_factory(request)) as session:
         data = queries.fhir_one(session, rtype, logical_id)
     if data is None:

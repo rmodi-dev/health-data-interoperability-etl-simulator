@@ -53,11 +53,9 @@ def test_mllp_waits_for_healthy_postgres() -> None:
     assert mllp["container_name"] == "hios-mllp"
 
 
-def test_monitoring_profile_is_opt_in() -> None:
+def test_monitoring_starts_with_the_stack() -> None:
     compose = _compose()
     for name in ("prometheus", "postgres-exporter"):
-        assert compose["services"][name]["profiles"] == ["monitoring"]
-    for name in ("postgres", "mllp", "api"):
         assert "profiles" not in compose["services"][name]
 
 

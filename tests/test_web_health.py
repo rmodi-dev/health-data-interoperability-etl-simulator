@@ -46,6 +46,11 @@ def test_health_status_fragment_renders(client: TestClient) -> None:
     assert "hx-get" not in r.text
 
 
+def test_health_page_is_not_cached(client: TestClient) -> None:
+    r = client.get("/console/health")
+    assert r.headers["cache-control"] == "no-store"
+
+
 def test_health_degraded_when_dagster_down(client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
     r = client.get("/console/health")

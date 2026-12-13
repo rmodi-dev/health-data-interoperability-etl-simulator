@@ -96,12 +96,12 @@ db-restore: ## Restore a dump into an EMPTY database: make db-restore FILE=backu
 db-counts: ## Print row counts per application table (JSON)
 	@uv run python -m hios.ops counts
 
-# --- Monitoring (opt-in profile; off by default) ---
-monitoring-up: ## Start Prometheus + postgres-exporter (monitoring profile)
-	@docker compose --profile monitoring up -d postgres-exporter prometheus
+# --- Monitoring (starts with the stack; loopback-only) ---
+monitoring-up: ## Start Prometheus + postgres-exporter
+	@docker compose up -d postgres-exporter prometheus
 
 monitoring-down: ## Stop and remove the monitoring containers (keep metrics volume)
-	@docker compose --profile monitoring rm -sf postgres-exporter prometheus
+	@docker compose rm -sf postgres-exporter prometheus
 
 # --- Full stack (postgres + mllp; loopback-only) ---
 up: ## Start the full stack (detached)

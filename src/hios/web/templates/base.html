@@ -11,6 +11,11 @@
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch (e) { /* storage unavailable: system preference applies */ }
     })();
+    // A page restored from the back/forward cache is a snapshot, not a fresh
+    // response: reload so the server can re-check the session after sign-out.
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted) window.location.reload();
+    });
   </script>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js" defer></script>
