@@ -9,13 +9,15 @@
   <button type="submit">Filter</button>
 </form>
 <div id="findings">
-  <table>
-    <thead><tr><th>Rule</th><th>Dimension</th><th>Severity</th><th>Field</th><th>Detail</th></tr></thead>
-    <tbody>
-      {% for r in rows %}
-      <tr><td>{{ r.rule_code }}</td><td>{{ r.dama_dimension }}</td><td><span class="badge badge-{{ r.severity|lower }}">{{ r.severity }}</span></td><td>{{ r.field_name }}</td><td>{{ r.detail }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Rule</th><th>Dimension</th><th>Severity</th><th>Field</th><th>Detail</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr><td>{{ r.rule_code }}</td><td>{{ r.dama_dimension }}</td><td><span class="badge badge-{{ r.severity|lower }}">{{ r.severity }}</span></td><td>{{ r.field_name }}</td><td>{{ r.detail }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 {% endblock %}

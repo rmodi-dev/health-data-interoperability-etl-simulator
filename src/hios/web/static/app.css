@@ -3,7 +3,8 @@
    override; keyboard focus rings; reduced-motion aware; responsive.
    Layout: opaque top bar and footer span the full width and bracket a vertical
    section sidebar that stays pinned below the top bar at every width. Signed-out
-   pages have no sidebar. Tables pan horizontally when wider than their space.
+   pages have no sidebar. Each table sits in a wrapper that pans horizontally, so
+   a wide table never widens the page.
    Plain CSS, no build step. */
 
 :root {
@@ -17,6 +18,7 @@
   --radius-pill: 999px;
   --sidebar-width: 15rem;
   --topbar-height: 3.5rem;
+  --table-min-width: 36rem;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .08);
   --shadow-md: 0 6px 20px rgba(15, 23, 42, .08);
   --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
@@ -233,15 +235,16 @@ section {
   background: var(--info-tint);
 }
 
-/* Tables pan horizontally whenever they are wider than the space available.
-   display:block lets overflow apply; the inner table box still lays out as a
-   table, so columns share the full width when there is room. */
+/* The wrapper is as wide as the space available and owns the scrolling; the
+   table keeps normal table layout and a readability floor. Below that floor the
+   wrapper pans, so a wide table never widens the page. */
+.table-wrap { overflow-x: auto; max-width: 100%; margin: 0 0 1.25rem; }
 table {
-  display: block; overflow-x: auto; width: max-content; min-width: 100%;
+  width: 100%; min-width: var(--table-min-width);
   border-collapse: separate; border-spacing: 0;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow-sm);
-  margin: 0 0 1.25rem; font-size: .92rem;
+  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm);
+  font-size: .92rem;
 }
 thead th {
   text-align: left; text-transform: uppercase; letter-spacing: .06em;

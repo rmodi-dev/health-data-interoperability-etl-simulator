@@ -5,14 +5,16 @@
 {% if not available %}
 <p class="error">Dagster run history is not available: {{ error }}. Start it with <code>make dagster-up</code> on the lab VM.</p>
 {% else %}
-<table>
-  <thead><tr><th>Run</th><th>Job</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead>
-  <tbody>
-    {% for r in runs %}
-    <tr><td><a href="/console/runs/{{ r.run_id }}">{{ r.run_id[:8] }}</a></td><td>{{ r.job }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td>{{ r.start or "—" }}</td><td>{{ r.end or "—" }}</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Run</th><th>Job</th><th>Status</th><th>Started</th><th>Ended</th></tr></thead>
+    <tbody>
+      {% for r in runs %}
+      <tr><td><a href="/console/runs/{{ r.run_id }}">{{ r.run_id[:8] }}</a></td><td>{{ r.job }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td>{{ r.start or "—" }}</td><td>{{ r.end or "—" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endif %}
 {% if dagster_ui_url %}
 <p><a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open the Dagster UI (opens in a new tab)">Open the Dagster UI</a> for logs and asset lineage.</p>

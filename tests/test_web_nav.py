@@ -95,7 +95,6 @@ def test_bars_bracket_the_sidebar() -> None:
 def test_signed_out_pages_have_no_sidebar() -> None:
     html = _render(user=None)
     assert '<aside class="sidebar">' not in html
-    assert "shell--plain" in html
     assert 'class="shell shell--plain"' in html
 
 
@@ -128,10 +127,22 @@ def test_layout_has_one_narrow_breakpoint_and_keeps_the_sidebar_pinned() -> None
     assert ".shell--plain { grid-template-columns: 1fr; }" in css
 
 
-def test_tables_pan_on_overflow_at_any_width() -> None:
+def test_panning_belongs_to_the_table_wrapper_not_the_page() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
+    wrapper = css.split(".table-wrap {")[1].split("}")[0]
+    assert "overflow-x: auto" in wrapper
     table_block = css.split("\ntable {")[1].split("}")[0]
-    assert "overflow-x: auto" in table_block
-    assert "width: max-content" in table_block
-    assert "min-width: 100%" in table_block
-    assert "white-space: nowrap" not in css.split("\ntable {")[1]
+    assert "overflow-x" not in table_block
+    assert "display: block" not in table_block
+    assert "max-content" not in table_block
+    assert "min-width: var(--table-min-width)" in table_block
+
+
+def test_every_table_is_wrapped_for_panning() -> None:
+    for path in sorted(TEMPLATES.rglob("*.html")):
+        text = path.read_text(encoding="utf-8")
+        tables = text.count("<table>")
+        if tables == 0:
+            continue
+        assert text.count('<div class="table-wrap">') == tables, path.name
+        assert text.index('<div class="table-wrap">') < text.index("<table>"), path.name

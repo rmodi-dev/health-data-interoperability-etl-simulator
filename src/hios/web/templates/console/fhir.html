@@ -12,10 +12,12 @@
   </label>
   <button type="submit">Browse</button>
 </form>
-<table>
-  <thead><tr><th>Type</th><th>Logical id</th><th>Version</th></tr></thead>
-  <tbody>
-    {% for r in rows %}<tr><td>{{ r.type }}</td><td><a href="/console/fhir/{{ r.type }}/{{ r.logical_id }}">{{ r.logical_id }}</a></td><td>{{ r.version }}</td></tr>{% endfor %}
-  </tbody>
-</table>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Type</th><th>Logical id</th><th>Version</th></tr></thead>
+    <tbody>
+      {% for r in rows %}<tr><td>{{ r.type }}</td><td><a href="/console/fhir/{{ r.type }}/{{ r.logical_id }}">{{ r.logical_id }}</a></td><td>{{ r.version }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
 {% endblock %}
