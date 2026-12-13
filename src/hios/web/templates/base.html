@@ -23,10 +23,11 @@
   <script src="/static/session.js" defer></script>
 </head>
 <body>
-<header>
-  <nav>
+<div class="shell">
+  <aside class="sidebar">
     <a href="/" class="brand">HIOS</a>
     {% if user %}
+    <nav class="sections" aria-label="Sections">
       <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Dashboard</a>
       {% if user.role in ["operator", "admin"] %}<a href="/console/simulator"{% if active_nav == "simulator" %} class="active" aria-current="page"{% endif %}>Simulator</a>{% endif %}
       {% if user.role in ["operator", "admin"] %}<a href="/console/upload"{% if active_nav == "upload" %} class="active" aria-current="page"{% endif %}>Upload</a>{% endif %}
@@ -35,31 +36,36 @@
       <a href="/console/fhir"{% if active_nav == "fhir" %} class="active" aria-current="page"{% endif %}>FHIR</a>
       <a href="/console/messages"{% if active_nav == "messages" %} class="active" aria-current="page"{% endif %}>Messages</a>
       <a href="/console/runs"{% if active_nav == "runs" %} class="active" aria-current="page"{% endif %}>Runs</a>
-      <a href="/console/health"{% if active_nav == "health" %} class="active" aria-current="page"{% endif %}>Health</a>
+      <a href="/console/health"{% if active_nav == "health" %} class="active" aria-current="page"{% endif %}>System health</a>
       {% if user.role == "admin" and dagster_ui_url %}<a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Dagster UI (opens in a new tab)">Dagster UI</a>{% endif %}
       {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
-    {% else %}
-      <a href="/login">Sign in</a>
-      <a href="/register">Register</a>
+    </nav>
     {% endif %}
-    <span class="nav-right">
-      {% if user %}<span class="who">{{ user.email }} ({{ user.role }})</span>{% endif %}
-      <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false" hidden>Theme</button>
-      {% if user %}
-      <form method="post" action="/logout" class="inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf }}">
-        <button type="submit">Sign out</button>
-      </form>
+  </aside>
+  <div class="content">
+    <header>
+      <div class="session-bar">
+        {% if user %}<span class="who">{{ user.email }} ({{ user.role }})</span>{% endif %}
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false" hidden>Theme</button>
+        {% if user %}
+        <form method="post" action="/logout" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf }}">
+          <button type="submit">Sign out</button>
+        </form>
+        {% else %}
+        <a href="/login">Sign in</a>
+        <a href="/register">Register</a>
+        {% endif %}
+      </div>
+    </header>
+    <main>
+      {% if user and user.role == "admin" and dagster_is_loopback %}
+      <p class="hint">The Dagster UI link points at the VM's loopback. Open an SSH forward first: <code>ssh -N -L 3000:127.0.0.1:3000 hios@&lt;vm&gt;</code>.</p>
       {% endif %}
-    </span>
-  </nav>
-</header>
-<main>
-  {% if user and user.role == "admin" and dagster_is_loopback %}
-  <p class="hint">The Dagster UI link points at the VM's loopback. Open an SSH forward first: <code>ssh -N -L 3000:127.0.0.1:3000 hios@&lt;vm&gt;</code>.</p>
-  {% endif %}
-  {% block content %}{% endblock %}
-</main>
-<footer><p>Synthetic data only. Not for clinical use.</p></footer>
+      {% block content %}{% endblock %}
+    </main>
+    <footer><p>Synthetic data only. Not for clinical use.</p></footer>
+  </div>
+</div>
 </body>
 </html>
