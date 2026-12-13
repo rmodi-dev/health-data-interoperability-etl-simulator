@@ -3,8 +3,8 @@
    override; keyboard focus rings; reduced-motion aware; responsive.
    Layout: opaque top bar and footer span the full width and bracket a vertical
    section sidebar that stays pinned below the top bar at every width. Signed-out
-   pages have no sidebar. Each table sits in a wrapper that pans horizontally, so
-   a wide table never widens the page.
+   pages have no sidebar. Every grid track is minmax(0, 1fr) and the scroll
+   containers carry min-width: 0, so no table can widen its track or the page.
    Plain CSS, no build step. */
 
 :root {
@@ -138,13 +138,19 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
 }
 .theme-toggle:hover { color: var(--text); background: var(--surface-2); }
 
-/* --- Shell: sidebar between the two bars, body beside it --- */
-.shell { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) 1fr; }
-.shell--plain { grid-template-columns: 1fr; }
+/* --- Shell: sidebar between the two bars, body beside it ---
+   minmax(0, 1fr) removes the track's automatic content minimum, so a wide table
+   cannot push the track — and therefore the page — past the viewport. */
+.shell {
+  flex: 1; min-width: 0;
+  display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+.shell--plain { grid-template-columns: minmax(0, 1fr); }
 .shell--plain main { margin: 0 auto; }
 
 .sidebar {
   position: sticky; top: var(--topbar-height); align-self: start; z-index: 15;
+  min-width: 0;
   max-height: calc(100vh - var(--topbar-height)); overflow-y: auto;
   padding: 1rem .75rem 1.5rem;
   background: var(--surface);
@@ -162,7 +168,10 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
-main { min-width: 0; max-width: 64rem; margin: 0; padding: 1.75rem 1.5rem 2.5rem; }
+main {
+  min-width: 0; width: 100%; max-width: 64rem;
+  margin: 0; padding: 1.75rem 1.5rem 2.5rem;
+}
 
 h1 { font-size: 1.9rem; line-height: 1.2; margin: .2rem 0 1rem; letter-spacing: -.01em; }
 h2 { font-size: 1.2rem; margin: 0 0 .75rem; }
@@ -235,18 +244,22 @@ section {
   background: var(--info-tint);
 }
 
-/* The wrapper is as wide as the space available and owns the scrolling; the
-   table keeps normal table layout and a readability floor. Below that floor the
-   wrapper pans, so a wide table never widens the page. */
-.table-wrap { overflow-x: auto; max-width: 100%; margin: 0 0 1.25rem; }
+/* The wrapper owns both scroll axes and is pinned to the space available; the
+   table keeps normal table layout and a readability floor. Corner clipping lives
+   here, not on the table, so the sticky header row can work. */
+.table-wrap {
+  overflow-x: auto; width: 100%; max-width: 100%; min-width: 0;
+  margin: 0 0 1.25rem; border-radius: var(--radius);
+}
 table {
   width: 100%; min-width: var(--table-min-width);
   border-collapse: separate; border-spacing: 0;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
   font-size: .92rem;
 }
 thead th {
+  position: sticky; top: 0; z-index: 1;
   text-align: left; text-transform: uppercase; letter-spacing: .06em;
   font-size: .72rem; font-weight: 700; color: var(--muted);
   background: var(--surface-2); padding: .7rem .9rem; border-bottom: 1px solid var(--border);
@@ -312,10 +325,16 @@ footer {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
+/* Short viewports: long tables scroll vertically inside their wrapper, with the
+   header row pinned, instead of stretching the page. */
+@media (max-width: 719px) {
+  .table-wrap { max-height: 60vh; overflow-y: auto; }
+}
+
 /* Narrow viewports: the sidebar becomes a wrapping strip that stays pinned
    below the top bar, and the wide-layout alignments are dropped. */
 @media (max-width: 519px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     max-height: 40vh; border-right: none;
     border-bottom: 1px solid var(--border); padding: .75rem 1rem;

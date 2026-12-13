@@ -118,13 +118,12 @@ def test_sidebar_nav_is_labelled() -> None:
     assert 'aria-label="Sections"' in _sidebar(_render())
 
 
-def test_layout_has_one_narrow_breakpoint_and_keeps_the_sidebar_pinned() -> None:
+def test_breakpoints_and_pinned_sidebar() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
-    assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["519"]
+    assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["719", "519"]
     narrow = css.split("@media (max-width: 519px) {")[1]
     assert "position: static" not in narrow
     assert "position: sticky; top: var(--topbar-height)" in css
-    assert ".shell--plain { grid-template-columns: 1fr; }" in css
 
 
 def test_panning_belongs_to_the_table_wrapper_not_the_page() -> None:
@@ -138,14 +137,30 @@ def test_panning_belongs_to_the_table_wrapper_not_the_page() -> None:
     assert "min-width: var(--table-min-width)" in table_block
 
 
-def test_every_table_is_wrapped_for_panning() -> None:
-    for path in sorted(TEMPLATES.rglob("*.html")):
-        text = path.read_text(encoding="utf-8")
-        tables = text.count("<table>")
-        if tables == 0:
-            continue
-        assert text.count('<div class="table-wrap">') == tables, path.name
-        assert text.index('<div class="table-wrap">') < text.index("<table>"), path.name
+def test_no_grid_track_can_grow_to_its_content() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    tracks = re.findall(r"grid-template-columns: ([^;]+);", css)
+    assert tracks, "expected grid track declarations"
+    for declaration in tracks:
+        if "auto-fit" in declaration:
+            continue  # the metric cards size themselves to the space available
+        assert "1fr" not in declaration.replace("minmax(0, 1fr)", ""), declaration
+    assert ".shell--plain { grid-template-columns: minmax(0, 1fr); }" in css
+    for selector in (".shell {", "\nmain {", ".table-wrap {"):
+        block = css.split(selector)[1].split("}")[0]
+        assert "min-width: 0" in block, selector
+
+
+def test_short_viewports_scroll_tables_vertically_with_a_pinned_header() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    short = css.split("@media (max-width: 719px) {")[1].split("}")[0]
+    assert "max-height" in short
+    assert "overflow-y: auto" in short
+    head = css.split("thead th {")[1].split("}")[0]
+    assert "position: sticky" in head
+    assert "top: 0" in head
+    table_block = css.split("\ntable {")[1].split("}")[0]
+    assert "overflow: hidden" not in table_block  # would break the sticky header
 
 
 def test_users_actions_cell_stays_on_one_line() -> None:
@@ -155,3 +170,13 @@ def test_users_actions_cell_stays_on_one_line() -> None:
     users = (TEMPLATES / "admin" / "users.html").read_text(encoding="utf-8")
     assert users.count('<td class="actions">') == 1
     assert users.index('<td class="actions">') < users.index('name="role"')
+
+
+def test_every_table_is_wrapped_for_panning() -> None:
+    for path in sorted(TEMPLATES.rglob("*.html")):
+        text = path.read_text(encoding="utf-8")
+        tables = text.count("<table>")
+        if tables == 0:
+            continue
+        assert text.count('<div class="table-wrap">') == tables, path.name
+        assert text.index('<div class="table-wrap">') < text.index("<table>"), path.name
