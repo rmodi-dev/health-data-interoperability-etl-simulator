@@ -20,6 +20,15 @@ SESSION_MAX_AGE = 12 * 3600
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0"})
 
 
+class SignInRequired(Exception):
+    """An anonymous caller reached a route that needs a session.
+
+    Raised instead of returning a response so guards stay one-liners inside
+    handlers. The application turns it into a sign-in redirect for browser and
+    htmx callers, and into a JSON 401 for the JSON endpoints.
+    """
+
+
 def is_loopback_url(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return not host or host in LOOPBACK_HOSTS or host.endswith(".localhost")
@@ -84,8 +93,8 @@ def current_user(request: Request) -> AppUser | None:
 def login_redirect(request: Request) -> Response:
     """Send an anonymous caller to sign-in.
 
-    htmx fragment requests get 401 with HX-Redirect instead of a 303: htmx does not
-    swap error responses by default, so a full login page can never land inside a
+    htmx requests get 401 with HX-Redirect instead of a 303: htmx does not swap
+    error responses by default, so a full login page can never land inside a
     fragment slot, and the header asks the browser to navigate to sign-in.
     """
     if request.headers.get("HX-Request") == "true":
@@ -96,7 +105,7 @@ def login_redirect(request: Request) -> Response:
 def require_user(request: Request) -> AppUser:
     user = current_user(request)
     if user is None:
-        raise HTTPException(status_code=401, detail="sign in required")
+        raise SignInRequired
     return user
 
 

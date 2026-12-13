@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,7 +15,14 @@ from hios.auth.oidc import PROVIDER_LABELS, build_oauth
 from hios.auth.service import resolve_session
 from hios.db.session import session_scope
 from hios.request_context import reset_client_ip, set_client_ip
-from hios.web.deps import SESSION_COOKIE, current_user, require_role, require_user
+from hios.web.deps import (
+    SESSION_COOKIE,
+    SignInRequired,
+    current_user,
+    login_redirect,
+    require_role,
+    require_user,
+)
 from hios.web.deps import session_factory as get_session_factory
 from hios.web.ratelimit import RateLimiter
 from hios.web.routes_admin import router as admin_router
@@ -29,6 +36,10 @@ from hios.web.routes_upload import router as upload_router
 from hios.web.settings import WebSettings
 
 WEB_DIR = Path(__file__).resolve().parent
+
+# Endpoints that answer with JSON rather than HTML: an anonymous call gets a JSON
+# 401, not a redirect. Everything else is a browser surface and is sent to sign-in.
+API_JSON_PATHS = frozenset({"/whoami", "/admin/ping"})
 
 
 def create_app(
@@ -67,6 +78,17 @@ def create_app(
     app.include_router(messages_router)
     app.include_router(fhir_router)
     app.include_router(admin_router)
+
+    @app.exception_handler(SignInRequired)
+    async def sign_in_required(request: Request, exc: SignInRequired):
+        """One place decides how an anonymous caller is told to sign in.
+
+        Form posts navigate, htmx requests get a client-side redirect header, and
+        JSON endpoints keep their machine-readable 401.
+        """
+        if request.url.path in API_JSON_PATHS:
+            return JSONResponse({"detail": "sign in required"}, status_code=401)
+        return login_redirect(request)
 
     @app.middleware("http")
     async def load_session(request: Request, call_next):

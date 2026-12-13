@@ -347,6 +347,12 @@ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}'
 
 Expect `pg_up 1` and both targets `up`. `make monitoring-down` stops and removes the two containers but keeps the `promdata` volume; `make down` stops them with the rest of the stack. Note that `make db-clean` deletes **all** volumes, `promdata` included. The exporter receives its connection string through `DATA_SOURCE_NAME`, which the 0.21 line keeps as the supported way to pass secrets by environment.
 
-## Cached views after sign-out
+## Sessions, caching and sign-out
 
-Signed-in pages and API payloads are served with `Cache-Control: no-store`, so a browser does not re-serve a stored copy after sign-out. Some browsers still restore pages from the back/forward cache regardless, so every page also reloads itself when restored from that cache; the fresh request is then redirected to sign-in. Polling fragments asked for without a session return `401` with an `HX-Redirect` header rather than a redirect to a full page, which keeps a sign-in form from being swapped into a fragment slot.
+Signed-in pages and API payloads are served with `Cache-Control: no-store`, so a browser does not re-serve a stored copy after sign-out. Some browsers restore pages from the back/forward cache regardless, so every page also reloads itself when restored from that cache; the fresh request is then redirected to sign-in.
+
+Signing out in one tab records a marker in `localStorage`. Every other tab of the same origin receives a `storage` event and reloads, which the server answers with a redirect to sign-in. Where storage is unavailable (private browsing, blocked storage) the marker is skipped and those tabs update on their next request instead.
+
+Anonymous callers are handled by one rule, applied everywhere: a browser form post navigates to `/login`; an htmx request receives `401` with an `HX-Redirect` header, so no sign-in page is ever swapped into a fragment slot; the JSON endpoints `/whoami` and `/admin/ping` keep a machine-readable `401`. A signed-in account whose role is too low still gets `403` — that is a permission answer, not a sign-in prompt.
+
+An expired session is discovered on the next request rather than broadcast, because nothing signals it at the moment it lapses.
