@@ -2,8 +2,8 @@
    Token-driven; light/dark via system preference with an explicit toggle
    override; keyboard focus rings; reduced-motion aware; responsive.
    Layout: opaque top bar and footer span the full width and bracket a vertical
-   section sidebar; the page body sits beside the sidebar. On narrow viewports
-   the sidebar becomes a wrapping strip and the body centres again.
+   section sidebar that stays pinned below the top bar at every width. Signed-out
+   pages have no sidebar. Tables pan horizontally when wider than their space.
    Plain CSS, no build step. */
 
 :root {
@@ -138,12 +138,14 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
 
 /* --- Shell: sidebar between the two bars, body beside it --- */
 .shell { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) 1fr; }
+.shell--plain { grid-template-columns: 1fr; }
+.shell--plain main { margin: 0 auto; }
 
 .sidebar {
-  position: sticky; top: var(--topbar-height); align-self: start;
+  position: sticky; top: var(--topbar-height); align-self: start; z-index: 15;
   max-height: calc(100vh - var(--topbar-height)); overflow-y: auto;
   padding: 1rem .75rem 1.5rem;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  background: var(--surface);
   border-right: 1px solid var(--border);
 }
 .sections { display: flex; flex-direction: column; gap: .15rem; }
@@ -231,10 +233,14 @@ section {
   background: var(--info-tint);
 }
 
+/* Tables pan horizontally whenever they are wider than the space available.
+   display:block lets overflow apply; the inner table box still lays out as a
+   table, so columns share the full width when there is room. */
 table {
-  width: 100%; border-collapse: separate; border-spacing: 0;
+  display: block; overflow-x: auto; width: max-content; min-width: 100%;
+  border-collapse: separate; border-spacing: 0;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm);
+  border-radius: var(--radius); box-shadow: var(--shadow-sm);
   margin: 0 0 1.25rem; font-size: .92rem;
 }
 thead th {
@@ -301,22 +307,17 @@ footer {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Narrow viewports: wrapping strip, and the wide-layout alignments are dropped. */
-@media (max-width: 900px) {
+/* Narrow viewports: the sidebar becomes a wrapping strip that stays pinned
+   below the top bar, and the wide-layout alignments are dropped. */
+@media (max-width: 519px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar {
-    position: static; max-height: none; overflow: visible;
-    border-right: none; border-bottom: 1px solid var(--border);
-    padding: .75rem 1rem;
+    max-height: 40vh; border-right: none;
+    border-bottom: 1px solid var(--border); padding: .75rem 1rem;
   }
   .sections { flex-direction: row; flex-wrap: wrap; gap: .35rem; }
   .sections a.active { box-shadow: none; }
   .top-bar { justify-content: flex-start; flex-wrap: wrap; }
-  main { margin: 0 auto; padding: 1.5rem 1.25rem 2rem; }
-}
-
-@media (max-width: 640px) {
+  main { margin: 0 auto; padding: 1.25rem 1rem 2rem; }
   h1 { font-size: 1.55rem; }
-  main { padding: 1.25rem 1rem 2rem; }
-  table { display: block; overflow-x: auto; white-space: nowrap; }
 }

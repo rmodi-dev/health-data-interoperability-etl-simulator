@@ -41,9 +41,9 @@
     </div>
   </div>
 </header>
-<div class="shell">
+<div class="shell{% if not user %} shell--plain{% endif %}">
+  {% if user %}
   <aside class="sidebar">
-    {% if user %}
     <nav class="sections" aria-label="Sections">
       <a href="/console"{% if active_nav == "console" %} class="active" aria-current="page"{% endif %}>Dashboard</a>
       {% if user.role in ["operator", "admin"] %}<a href="/console/simulator"{% if active_nav == "simulator" %} class="active" aria-current="page"{% endif %}>Simulator</a>{% endif %}
@@ -57,8 +57,8 @@
       {% if user.role == "admin" and dagster_ui_url %}<a href="{{ dagster_ui_url }}" target="_blank" rel="noopener noreferrer" aria-label="Dagster UI (opens in a new tab)">Dagster UI</a>{% endif %}
       {% if user.role == "admin" %}<a href="/admin/users"{% if active_nav == "users" %} class="active" aria-current="page"{% endif %}>Users</a>{% endif %}
     </nav>
-    {% endif %}
   </aside>
+  {% endif %}
   <main>
     {% if user and user.role == "admin" and dagster_is_loopback %}
     <p class="hint">The Dagster UI link points at the VM's loopback. Open an SSH forward first: <code>ssh -N -L 3000:127.0.0.1:3000 hios@&lt;vm&gt;</code>.</p>

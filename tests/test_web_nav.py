@@ -1,6 +1,7 @@
 """Unit tests for the navigation layout: bars bracket a vertical section sidebar.
 
 Templates render directly with controlled context — no database, no network.
+The stylesheet is checked for the layout invariants that are easy to regress.
 """
 
 import re
@@ -9,7 +10,9 @@ from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-TEMPLATES = Path(__file__).resolve().parents[1] / "src" / "hios" / "web" / "templates"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES = REPO_ROOT / "src" / "hios" / "web" / "templates"
+STYLESHEET = REPO_ROOT / "src" / "hios" / "web" / "static" / "app.css"
 
 
 def _render(**context: object) -> str:
@@ -81,12 +84,19 @@ def test_bars_bracket_the_sidebar() -> None:
     html = _render()
     positions = [
         html.index("<header>"),
-        html.index('<div class="shell">'),
+        html.index('<div class="shell'),
         html.index('<aside class="sidebar">'),
         html.index("<main>"),
         html.index("<footer>"),
     ]
     assert positions == sorted(positions)
+
+
+def test_signed_out_pages_have_no_sidebar() -> None:
+    html = _render(user=None)
+    assert '<aside class="sidebar">' not in html
+    assert "shell--plain" in html
+    assert 'class="shell shell--plain"' in html
 
 
 def test_viewer_sidebar_omits_operator_and_admin_sections() -> None:
@@ -103,8 +113,25 @@ def test_anonymous_top_bar_offers_sign_in_and_register() -> None:
     bar = _top_bar(html)
     assert 'href="/login"' in bar
     assert 'href="/register"' in bar
-    assert "<nav" not in _sidebar(html)
 
 
 def test_sidebar_nav_is_labelled() -> None:
     assert 'aria-label="Sections"' in _sidebar(_render())
+
+
+def test_layout_has_one_narrow_breakpoint_and_keeps_the_sidebar_pinned() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["519"]
+    narrow = css.split("@media (max-width: 519px) {")[1]
+    assert "position: static" not in narrow
+    assert "position: sticky; top: var(--topbar-height)" in css
+    assert ".shell--plain { grid-template-columns: 1fr; }" in css
+
+
+def test_tables_pan_on_overflow_at_any_width() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    table_block = css.split("\ntable {")[1].split("}")[0]
+    assert "overflow-x: auto" in table_block
+    assert "width: max-content" in table_block
+    assert "min-width: 100%" in table_block
+    assert "white-space: nowrap" not in css.split("\ntable {")[1]
