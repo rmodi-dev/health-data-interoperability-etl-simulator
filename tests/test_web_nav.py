@@ -1,4 +1,4 @@
-"""Unit tests for the navigation layout: vertical sections, horizontal session bar.
+"""Unit tests for the navigation layout: bars bracket a vertical section sidebar.
 
 Templates render directly with controlled context — no database, no network.
 """
@@ -40,7 +40,6 @@ def _top_bar(html: str) -> str:
 def test_sidebar_lists_sections_in_order() -> None:
     labels = re.findall(r">([^<>]+)</a>", _sidebar(_render()))
     assert labels == [
-        "HIOS",
         "Dashboard",
         "Simulator",
         "Upload",
@@ -60,7 +59,7 @@ def test_system_health_label_is_spelled_out() -> None:
     assert ">Health</a>" not in html
 
 
-def test_top_bar_holds_only_identity_theme_and_session() -> None:
+def test_top_bar_holds_brand_identity_theme_and_session() -> None:
     html = _render()
     bar = _top_bar(html)
     assert 'class="who"' in bar
@@ -69,6 +68,25 @@ def test_top_bar_holds_only_identity_theme_and_session() -> None:
     for href in ('href="/console"', 'href="/console/health"', 'href="/admin/users"'):
         assert href in _sidebar(html)
         assert href not in bar
+
+
+def test_brand_is_in_the_top_bar_before_the_session_group() -> None:
+    bar = _top_bar(_render())
+    assert 'class="brand"' in bar
+    assert 'class="brand"' not in _sidebar(_render())
+    assert bar.index('class="brand"') < bar.index('class="session-bar"')
+
+
+def test_bars_bracket_the_sidebar() -> None:
+    html = _render()
+    positions = [
+        html.index("<header>"),
+        html.index('<div class="shell">'),
+        html.index('<aside class="sidebar">'),
+        html.index("<main>"),
+        html.index("<footer>"),
+    ]
+    assert positions == sorted(positions)
 
 
 def test_viewer_sidebar_omits_operator_and_admin_sections() -> None:
