@@ -255,6 +255,8 @@ tbody td { padding: .65rem .9rem; border-bottom: 1px solid var(--border); vertic
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--surface-2); }
 td a { font-weight: 600; }
+/* Cells holding a row of controls stay on one line; the wrapper pans instead. */
+td.actions { white-space: nowrap; }
 
 label { display: block; margin: .75rem 0 .25rem; font-weight: 600; font-size: .9rem; }
 input, select {

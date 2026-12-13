@@ -146,3 +146,12 @@ def test_every_table_is_wrapped_for_panning() -> None:
             continue
         assert text.count('<div class="table-wrap">') == tables, path.name
         assert text.index('<div class="table-wrap">') < text.index("<table>"), path.name
+
+
+def test_users_actions_cell_stays_on_one_line() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    rule = css.split("td.actions {")[1].split("}")[0]
+    assert "white-space: nowrap" in rule
+    users = (TEMPLATES / "admin" / "users.html").read_text(encoding="utf-8")
+    assert users.count('<td class="actions">') == 1
+    assert users.index('<td class="actions">') < users.index('name="role"')

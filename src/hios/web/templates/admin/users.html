@@ -14,7 +14,7 @@
         <td>{{ u.role }}</td>
         <td>{{ "yes" if u.is_active else "no" }}</td>
         <td>{{ u.created[:10] }}</td>
-        <td>
+        <td class="actions">
           <form method="post" action="/admin/users/{{ u.id }}/role" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf }}">
             <select name="role">
