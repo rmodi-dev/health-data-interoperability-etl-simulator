@@ -743,6 +743,7 @@ dependencies = [
     { name = "python-multipart" },
     { name = "sqlalchemy" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
 
 [package.dev-dependencies]
@@ -773,6 +774,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.34,<0.1" },
     { name = "sqlalchemy", specifier = ">=2.0.58,<2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0,<0.55" },
+    { name = "websockets", specifier = ">=17.4,<18" },
 ]
 
 [package.metadata.requires-dev]

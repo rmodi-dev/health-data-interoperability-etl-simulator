@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check build dist-check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check build dist-check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up dagster-down web web-up deps-audit
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -142,10 +142,16 @@ pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish
 	@mkdir -p .dagster_home
 	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run python -c "from dagster import DagsterInstance, materialize; from hios.pipeline.assets import DbResource, curated, fhir_resources, gated; materialize([gated, curated, fhir_resources], resources={'db': DbResource()}, instance=DagsterInstance.get())"
 
-dagster-up: ## Start Dagster webserver + daemon on 127.0.0.1:3000 (ops GUI)
+dagster-up: ## Start Dagster daemon (background) + webserver under /dagster on 127.0.0.1:3000
 	@mkdir -p .dagster_home
 	@test -f .dagster_home/dagster.yaml || cp deploy/dagster.yaml .dagster_home/dagster.yaml
-	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dg dev -m hios.pipeline.assets -h 127.0.0.1 -p 3000
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home nohup uv run dagster-daemon run > .dagster_home/daemon.log 2>&1 & echo $$! > .dagster_home/daemon.pid
+	@echo "daemon pid $$(cat .dagster_home/daemon.pid); log .dagster_home/daemon.log"
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dagster-webserver -m hios.pipeline.assets -h 127.0.0.1 -p 3000 -l /dagster
+
+dagster-down: ## Stop the background Dagster daemon (webserver: Ctrl+C in its terminal)
+	@if [ -f .dagster_home/daemon.pid ]; then kill $$(cat .dagster_home/daemon.pid) 2>/dev/null || true; rm -f .dagster_home/daemon.pid; fi
+	@echo "daemon stopped"
 
 web: ## Run the web console on 127.0.0.1:8000
 	@uv run python -m hios.web

@@ -1,4 +1,4 @@
-"""Web-tier settings: session secret, OIDC credentials, Dagster endpoints.
+"""Web-tier settings: session secret, OIDC credentials, proxied tool upstreams.
 
 Additive BaseSettings reading .env; a provider with empty id/secret is disabled.
 SECRET_KEY signs the transient Authlib state cookie (set a strong value outside the lab).
@@ -7,6 +7,7 @@ matches provider-registered callbacks exactly, independent of proxy headers.
 MICROSOFT_TENANT_ID must be concrete ("consumers" or a tenant ID) for iss validation.
 The Dagster selector names default to this repo's single code location, verified
 by GraphQL introspection; override them if the code location is renamed.
+Upstreams are loopback-only: the proxy refuses any other host (ADR 0006).
 """
 
 from __future__ import annotations
@@ -27,8 +28,10 @@ class WebSettings(BaseSettings):
     microsoft_tenant_id: str = "common"
     github_client_id: str = ""
     github_client_secret: SecretStr = SecretStr("")
-    dagster_ui_url: str = "http://127.0.0.1:3000"
-    dagster_graphql_url: str = "http://127.0.0.1:3000/graphql"
+    dagster_ui_url: str = "/dagster"
+    dagster_upstream_url: str = "http://127.0.0.1:3000"
+    dagster_graphql_url: str = "http://127.0.0.1:3000/dagster/graphql"
+    prometheus_upstream_url: str = "http://127.0.0.1:9090"
     dagster_job_name: str = "simulate_feed_job"
     dagster_repository_name: str = "__repository__"
     dagster_location_name: str = "hios.pipeline.assets"

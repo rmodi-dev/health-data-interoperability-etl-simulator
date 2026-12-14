@@ -34,25 +34,18 @@ def is_loopback_url(url: str) -> bool:
     return not host or host in LOOPBACK_HOSTS or host.endswith(".localhost")
 
 
-def public_dagster_url(url: str) -> str:
-    """The Dagster UI link for non-admins: "" when it points at loopback.
+def tool_links(user: AppUser | None) -> dict[str, str]:
+    """Same-origin paths to the proxied operator tools, by role (ADR 0006).
 
-    A loopback URL resolves to the visitor's own device, so showing it to a remote
-    or public visitor is a dead link.
+    Dagster can launch and terminate runs, so it requires operator. Prometheus
+    exposes internal metrics and is admin-only. Anonymous and viewer get nothing.
     """
-    return "" if is_loopback_url(url) else url
-
-
-def dagster_link(url: str, user: AppUser | None) -> str:
-    """Dagster UI URL to show this user.
-
-    Admins keep the link even on loopback (they reach it via an SSH forward, with
-    an on-page reminder); everyone else only sees a non-loopback URL, so public
-    visitors never get a dead link to their own machine.
-    """
-    if user is not None and user.role == "admin":
-        return url
-    return public_dagster_url(url)
+    if user is None:
+        return {"dagster": "", "prometheus": ""}
+    return {
+        "dagster": "/dagster" if user.role in ("operator", "admin") else "",
+        "prometheus": "/prometheus" if user.role == "admin" else "",
+    }
 
 
 def nav_key(path: str) -> str:
@@ -142,14 +135,13 @@ def render(request: Request, name: str, *, status_code: int = 200, **context: ob
     templates: Jinja2Templates = request.app.state.templates
     token = request.cookies.get(CSRF_COOKIE) or new_csrf_token()
     user = current_user(request)
-    raw_dagster = str(getattr(request.app.state, "dagster_ui_url", ""))
-    shown_dagster = dagster_link(raw_dagster, user)
+    links = tool_links(user)
     payload = {
         "user": user,
         "csrf": token,
         "oidc_providers": getattr(request.app.state, "oidc_providers", []),
-        "dagster_ui_url": shown_dagster,
-        "dagster_is_loopback": bool(shown_dagster) and is_loopback_url(shown_dagster),
+        "dagster_ui_url": links["dagster"],
+        "prometheus_url": links["prometheus"],
         "active_nav": nav_key(request.url.path),
         **context,
     }

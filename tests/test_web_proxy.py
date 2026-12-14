@@ -1,0 +1,91 @@
+"""Proxy access control: the session and role gate is the only control (ADR 0006).
+
+Anonymous cases are unit tests (no session cookie means no database connection).
+Role cases are integration tests; the upstream call is replaced so no Dagster or
+Prometheus process is needed.
+"""
+
+from collections.abc import Iterator
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hios.auth.service import create_session, register_user
+from hios.db.session import build_session_factory, session_scope
+from hios.web import routes_proxy
+from hios.web.app import create_app
+
+
+def test_anonymous_dagster_redirects_to_sign_in() -> None:
+    with TestClient(create_app()) as client:
+        r = client.get("/dagster/", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == "/login"
+
+
+def test_anonymous_prometheus_redirects_to_sign_in() -> None:
+    with TestClient(create_app()) as client:
+        r = client.get("/prometheus/graph", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == "/login"
+
+
+pytestmark_integration = pytest.mark.integration
+
+
+def _fake_send(method: str, url: str, body: bytes, headers: dict[str, str]) -> SimpleNamespace:
+    return SimpleNamespace(
+        content=b"upstream-ok",
+        status_code=200,
+        headers={"content-type": "text/html", "content-length": "11"},
+    )
+
+
+@pytest.fixture
+def proxy_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(routes_proxy, "_send", _fake_send)
+    factory = build_session_factory(pg_engine)
+    with TestClient(create_app(session_factory=factory)) as client:
+        yield client
+
+
+def _sign_in(client: TestClient, pg_engine, role: str, email: str) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email=email, password="pw-p", role=role)
+        _row, raw = create_session(session, user)
+    client.cookies.set("hios_session", raw)
+
+
+@pytest.mark.integration
+def test_viewer_cannot_reach_dagster(proxy_client: TestClient, pg_engine) -> None:
+    _sign_in(proxy_client, pg_engine, "viewer", "pv@example.org")
+    assert proxy_client.get("/dagster/").status_code == 403
+
+
+@pytest.mark.integration
+def test_operator_reaches_dagster(proxy_client: TestClient, pg_engine) -> None:
+    _sign_in(proxy_client, pg_engine, "operator", "po@example.org")
+    r = proxy_client.get("/dagster/")
+    assert r.status_code == 200
+    assert r.content == b"upstream-ok"
+    assert "content-length" not in {k.lower() for k in r.headers}
+
+
+@pytest.mark.integration
+def test_viewer_cannot_reach_prometheus(proxy_client: TestClient, pg_engine) -> None:
+    _sign_in(proxy_client, pg_engine, "viewer", "pv2@example.org")
+    assert proxy_client.get("/prometheus/graph").status_code == 403
+
+
+@pytest.mark.integration
+def test_operator_cannot_reach_prometheus(proxy_client: TestClient, pg_engine) -> None:
+    _sign_in(proxy_client, pg_engine, "operator", "po2@example.org")
+    assert proxy_client.get("/prometheus/graph").status_code == 403
+
+
+@pytest.mark.integration
+def test_admin_reaches_prometheus(proxy_client: TestClient, pg_engine) -> None:
+    _sign_in(proxy_client, pg_engine, "admin", "pa@example.org")
+    assert proxy_client.get("/prometheus/graph").status_code == 200

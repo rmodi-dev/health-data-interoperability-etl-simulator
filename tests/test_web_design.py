@@ -108,13 +108,12 @@ def test_runs_dagster_link_opens_in_new_tab() -> None:
     assert 'rel="noopener noreferrer"' in html
 
 
-def test_runs_page_has_single_ssh_hint() -> None:
-    # The global hint in base.html covers every page; runs.html must not add a second.
+def test_runs_page_has_no_ssh_hint() -> None:
+    # The proxy serves the tools same-origin, so no SSH-forward reminder is needed.
     html = _render(
         "console/runs.html",
-        dagster_ui_url="http://127.0.0.1:3000",
-        dagster_is_loopback=True,
+        dagster_ui_url="/dagster",
         available=True,
         runs=[],
     )
-    assert html.count('class="hint"') == 1
+    assert 'class="hint"' not in html

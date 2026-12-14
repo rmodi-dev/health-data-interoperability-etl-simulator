@@ -69,7 +69,7 @@ services:
       API_PORT: "8000"
       MLLP_HOST: 127.0.0.1
       MLLP_PORT: 2575
-      DAGSTER_GRAPHQL_URL: http://127.0.0.1:3000/graphql
+      DAGSTER_GRAPHQL_URL: http://127.0.0.1:3000/dagster/graphql
     depends_on:
       postgres:
         condition: service_healthy
@@ -101,6 +101,8 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=24h"
       - "--storage.tsdb.retention.size=256MB"
+      - "--web.route-prefix=/prometheus"
+      - "--web.external-url=${PUBLIC_BASE_URL:-http://127.0.0.1:8000}/prometheus"
     ports:
       - "127.0.0.1:9090:9090"
     volumes:

@@ -32,6 +32,7 @@ from hios.web.routes_fhir import router as fhir_router
 from hios.web.routes_messages import router as messages_router
 from hios.web.routes_oidc import router as oidc_router
 from hios.web.routes_ops import router as ops_router
+from hios.web.routes_proxy import router as proxy_router
 from hios.web.routes_upload import router as upload_router
 from hios.web.settings import WebSettings
 
@@ -78,6 +79,7 @@ def create_app(
     app.include_router(messages_router)
     app.include_router(fhir_router)
     app.include_router(admin_router)
+    app.include_router(proxy_router)
 
     @app.exception_handler(SignInRequired)
     async def sign_in_required(request: Request, exc: SignInRequired):

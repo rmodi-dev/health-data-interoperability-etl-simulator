@@ -132,31 +132,35 @@ def test_nav_key_mapping() -> None:
     assert nav_key("/healthz") == ""
 
 
-def test_admin_loopback_hint_shown_only_when_applicable() -> None:
-    hint = "The Dagster UI link points at the VM's loopback"
-    base_kwargs = {
-        "role": "admin",
-        "dagster_ui_url": "http://127.0.0.1:3000",
-        "dagster_is_loopback": True,
-    }
+def test_tool_links_are_role_gated_and_no_ssh_hint_remains() -> None:
+    """ADR 0006: the tools are served same-origin, so no SSH-forward reminder.
 
-    def render_for(role: str, **kw: object) -> str:
-        ctx = {**base_kwargs, **kw}
+    Imports are function-local so this stays a single bounded edit and does not
+    disturb the module's import block.
+    """
+    from hios.auth.models import AppUser
+    from hios.web.deps import tool_links
+
+    def render_for(role: str | None) -> str:
+        user = None if role is None else SimpleNamespace(email=f"{role}@example.org", role=role)
+        links = tool_links(None if role is None else AppUser(role=role))
         return _templates.get_template("base.html").render(
-            user=SimpleNamespace(email=f"{role}@example.org", role=role),
+            user=user,
             csrf="t",
             oidc_providers=[],
-            dagster_ui_url=ctx.get("dagster_ui_url", ""),
-            dagster_is_loopback=ctx.get("dagster_is_loopback", False),
+            dagster_ui_url=links["dagster"],
+            prometheus_url=links["prometheus"],
             active_nav="console",
         )
 
-    assert hint in render_for("admin")
-    assert hint not in render_for(
-        "admin", dagster_ui_url="https://dagster.example.org", dagster_is_loopback=False
-    )
-    assert hint not in render_for("viewer", dagster_is_loopback=True)
-    assert hint not in render_for("operator", dagster_is_loopback=True)
+    assert "loopback" not in render_for("admin")
+    assert 'href="/dagster"' in render_for("operator")
+    assert 'href="/dagster"' in render_for("admin")
+    assert 'href="/dagster"' not in render_for("viewer")
+    assert 'href="/dagster"' not in render_for(None)
+    assert 'href="/prometheus"' in render_for("admin")
+    assert 'href="/prometheus"' not in render_for("operator")
+    assert 'href="/prometheus"' not in render_for("viewer")
 
 
 def test_header_marks_active_nav() -> None:
