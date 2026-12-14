@@ -34,6 +34,15 @@ def test_anonymous_prometheus_redirects_to_sign_in() -> None:
     assert r.headers["location"] == "/login"
 
 
+def test_signout_listener_injected_only_into_html_head() -> None:
+    html = b"<html><head><title>t</title></head><body>x</body></html>"
+    out = routes_proxy._with_signout_listener(html, "text/html; charset=utf-8")
+    assert b"/static/session.js" in out
+    assert out.index(b"/static/session.js") < out.index(b"</head>")
+    assert routes_proxy._with_signout_listener(b'{"a":1}', "application/json") == b'{"a":1}'
+    assert routes_proxy._with_signout_listener(b"no head here", "text/html") == b"no head here"
+
+
 def _fake_send(method: str, url: str, body: bytes, headers: dict[str, str]) -> SimpleNamespace:
     """Stale framing on purpose: httpx has already decoded the body by this point."""
     return SimpleNamespace(
@@ -99,3 +108,21 @@ def test_operator_cannot_reach_prometheus(proxy_client: TestClient, pg_engine) -
 def test_admin_reaches_prometheus(proxy_client: TestClient, pg_engine) -> None:
     _sign_in(proxy_client, pg_engine, "admin", "pa@example.org")
     assert proxy_client.get("/prometheus/graph").status_code == 200
+
+
+@pytest.mark.integration
+def test_proxied_page_carries_the_signout_listener(
+    proxy_client: TestClient, pg_engine, monkeypatch
+) -> None:
+    html = b"<html><head><title>Dagster</title></head><body>app</body></html>"
+    monkeypatch.setattr(
+        routes_proxy,
+        "_send",
+        lambda *a, **k: SimpleNamespace(
+            content=html, status_code=200, headers={"content-type": "text/html"}
+        ),
+    )
+    _sign_in(proxy_client, pg_engine, "operator", "po3@example.org")
+    r = proxy_client.get("/dagster/")
+    assert b"/static/session.js" in r.content
+    assert r.headers["content-length"] == str(len(r.content))

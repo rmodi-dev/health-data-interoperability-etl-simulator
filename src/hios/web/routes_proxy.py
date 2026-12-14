@@ -6,8 +6,9 @@ run launch/terminate and internal metrics to the internet.
 
 Paths are forwarded unchanged. Dagster runs with --path-prefix /dagster and
 Prometheus with --web.route-prefix=/prometheus, so each generates its own prefixed
-URLs and no HTML rewriting is needed. Upstreams must be loopback: a misconfigured
-remote target is refused rather than silently proxied.
+URLs and no URL rewriting is needed. Their HTML does carry no console chrome, so
+the sign-out listener is injected: a proxied tab must reload when the session ends
+in another tab. Upstreams must be loopback; a remote target is refused.
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ router = APIRouter()
 
 DAGSTER_PREFIX = "/dagster"
 PROMETHEUS_PREFIX = "/prometheus"
+SESSION_RECHECK_SECONDS = 30
+TOOL_ROLES = ("operator", "admin")
+
+_SESSION_SCRIPT = b'<script src="/static/session.js" defer></script>'
 
 # Hop-by-hop and recomputed headers never cross the proxy in either direction.
 _DROP_RESPONSE = frozenset(
@@ -49,6 +54,21 @@ def _upstream(base: str) -> str:
     if not is_loopback_url(base):
         raise RuntimeError(f"proxy upstream must be loopback, got {base!r}")
     return base.rstrip("/")
+
+
+def _with_signout_listener(body: bytes, content_type: str) -> bytes:
+    """Add the console's sign-out listener to proxied HTML.
+
+    Without it a tool tab keeps rendering after sign-out, because it has no
+    console chrome and therefore no storage listener. Non-HTML passes through
+    untouched, and HTML without a </head> is left alone rather than mangled.
+    """
+    if "text/html" not in content_type.lower():
+        return body
+    index = body.lower().find(b"</head>")
+    if index < 0:
+        return body
+    return body[:index] + _SESSION_SCRIPT + body[index:]
 
 
 def _send(method: str, url: str, body: bytes, headers: dict[str, str]) -> Any:
@@ -73,13 +93,15 @@ async def _forward(request: Request, base: str, minimum: str) -> Response:
     location = out.get("location")
     if location and location.startswith(target):
         out["location"] = location[len(target) :] or "/"
+    content_type = upstream.headers.get("content-type", "")
+    payload = _with_signout_listener(upstream.content, content_type)
     with session_scope(session_factory(request)) as session:
         record_audit(session, user.id, "tool_proxy", f"{request.method} {request.url.path}")
     return Response(
-        content=upstream.content,
+        content=payload,
         status_code=upstream.status_code,
         headers=out,
-        media_type=upstream.headers.get("content-type"),
+        media_type=content_type or None,
     )
 
 
@@ -119,6 +141,23 @@ async def _pump_upstream(client: WebSocket, upstream: Any) -> None:
             await client.send_text(message)
 
 
+async def _watch_session(client: WebSocket, upstream: Any, token: str) -> None:
+    """Close the relay when the console session ends while the socket is open.
+
+    Authenticating only at connect time would let a signed-out tab keep streaming
+    live run logs, so the session is re-resolved on an interval.
+    """
+    factory = build_session_factory(build_engine())
+    while True:
+        await asyncio.sleep(SESSION_RECHECK_SECONDS)
+        with session_scope(factory) as session:
+            user = resolve_session(session, token)
+        if user is None or user.role not in TOOL_ROLES:
+            await client.close(code=1008)
+            await upstream.close()
+            return
+
+
 @router.websocket(DAGSTER_PREFIX + "/graphql")
 async def dagster_subscriptions(client: WebSocket) -> None:
     """Relay Dagster's GraphQL subscriptions, gated on the console session.
@@ -132,7 +171,7 @@ async def dagster_subscriptions(client: WebSocket) -> None:
         factory = build_session_factory(build_engine())
         with session_scope(factory) as session:
             user = resolve_session(session, token)
-    if user is None or user.role not in ("operator", "admin"):
+    if user is None or user.role not in TOOL_ROLES or token is None:
         await client.close(code=1008)
         return
     requested = client.headers.get("sec-websocket-protocol", "")
@@ -147,10 +186,11 @@ async def dagster_subscriptions(client: WebSocket) -> None:
             subprotocols=protocols or None,
             open_timeout=10,
         ) as upstream:
-            done, pending = await asyncio.wait(
+            _done, pending = await asyncio.wait(
                 [
                     asyncio.create_task(_pump_client(client, upstream)),
                     asyncio.create_task(_pump_upstream(client, upstream)),
+                    asyncio.create_task(_watch_session(client, upstream, token)),
                 ],
                 return_when=asyncio.FIRST_COMPLETED,
             )

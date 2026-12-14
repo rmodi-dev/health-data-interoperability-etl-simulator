@@ -6,5 +6,7 @@
 <div id="health-status" hx-get="/console/health/status" hx-trigger="every 10s" hx-swap="innerHTML">
   {% include "console/health_status.html" %}
 </div>
-<p class="hint">Metrics history runs alongside the stack in Prometheus. It listens on the VM's loopback, so from your machine open an SSH forward first: <code>ssh -N -L 9090:127.0.0.1:9090 hios@&lt;vm&gt;</code>, then browse <code>http://127.0.0.1:9090</code>.</p>
+{% if prometheus_url %}
+<p class="hint">Metrics history is collected by Prometheus, which starts with the stack. Open it from the sidebar; access is admin-only and audited.</p>
+{% endif %}
 {% endblock %}
