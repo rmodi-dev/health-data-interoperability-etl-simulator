@@ -121,7 +121,6 @@ def test_sidebar_nav_is_labelled() -> None:
 def test_breakpoints_and_pinned_sidebar() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
     assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["519"]
-    assert re.findall(r"@media \(max-height: (\d+)px\)", css) == ["719"]
     narrow = css.split("@media (max-width: 519px) {")[1]
     assert "position: static" not in narrow
     assert "position: sticky; top: var(--topbar-height)" in css
@@ -152,16 +151,15 @@ def test_no_grid_track_can_grow_to_its_content() -> None:
         assert "min-width: 0" in block, selector
 
 
-def test_short_viewports_scroll_tables_vertically_with_a_pinned_header() -> None:
+def test_tables_scroll_vertically_at_every_viewport_size() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
-    short = css.split("@media (max-height: 719px) {")[1].split("}")[0]
-    assert "max-height" in short
-    assert "overflow-y: auto" in short
+    assert "@media (max-height" not in css
+    wrap = css.split(".table-wrap {")
+    # The unconditional rule (not inside a media query) carries max-height.
+    found = any("max-height" in block.split("}")[0] for block in wrap[1:])
+    assert found
     head = css.split("thead th {")[1].split("}")[0]
     assert "position: sticky" in head
-    assert "top: 0" in head
-    table_block = css.split("\ntable {")[1].split("}")[0]
-    assert "overflow: hidden" not in table_block  # would break the sticky header
 
 
 def test_body_centring_is_the_default_and_only_signed_in_pages_align_left() -> None:

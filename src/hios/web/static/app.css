@@ -328,11 +328,9 @@ footer {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Short viewports (height, not width): long tables scroll vertically inside
-   their wrapper, with the header row pinned, instead of stretching the page. */
-@media (max-height: 719px) {
-  .table-wrap { max-height: 60vh; overflow-y: auto; }
-}
+/* Long tables scroll vertically inside their wrapper at every viewport size,
+   with the header row pinned, so the footer is never pushed off-screen. */
+.table-wrap { max-height: 60vh; overflow-y: auto; }
 
 /* Narrow viewports: the sidebar becomes a wrapping strip that stays pinned
    below the top bar, and the wide-layout alignments are dropped. */
