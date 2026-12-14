@@ -6,14 +6,16 @@ run launch/terminate and internal metrics to the internet.
 
 Paths are forwarded unchanged. Dagster runs with --path-prefix /dagster and
 Prometheus with --web.route-prefix=/prometheus, so each generates its own prefixed
-URLs and no URL rewriting is needed. Their HTML does carry no console chrome, so
-the sign-out listener is injected: a proxied tab must reload when the session ends
-in another tab. Upstreams must be loopback; a remote target is refused.
+URLs and no URL rewriting is needed. Their HTML carries no console chrome, so the
+sign-out listener is injected: a proxied tab must reload when the session ends in
+another tab. Upstreams must be loopback; a remote target is refused.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 from typing import Any
 
 import httpx2
@@ -26,11 +28,13 @@ from hios.db.session import build_engine, build_session_factory, session_scope
 from hios.web.deps import SESSION_COOKIE, is_loopback_url, require_role, session_factory
 from hios.web.settings import WebSettings
 
+log = logging.getLogger(__name__)
+
 router = APIRouter()
 
 DAGSTER_PREFIX = "/dagster"
 PROMETHEUS_PREFIX = "/prometheus"
-SESSION_RECHECK_SECONDS = 30
+SESSION_RECHECK_SECONDS = 15
 TOOL_ROLES = ("operator", "admin")
 
 _SESSION_SCRIPT = b'<script src="/static/session.js" defer></script>'
@@ -145,16 +149,23 @@ async def _watch_session(client: WebSocket, upstream: Any, token: str) -> None:
     """Close the relay when the console session ends while the socket is open.
 
     Authenticating only at connect time would let a signed-out tab keep streaming
-    live run logs, so the session is re-resolved on an interval.
+    live run logs. A session that cannot be verified is treated as ended, so a
+    database hiccup closes the relay rather than leaving it open unauthenticated.
     """
     factory = build_session_factory(build_engine())
     while True:
         await asyncio.sleep(SESSION_RECHECK_SECONDS)
-        with session_scope(factory) as session:
-            user = resolve_session(session, token)
+        try:
+            with session_scope(factory) as session:
+                user = resolve_session(session, token)
+        except Exception as exc:  # noqa: BLE001 - unverifiable means closed
+            log.warning("subscription session check failed: %s", exc)
+            user = None
         if user is None or user.role not in TOOL_ROLES:
-            await client.close(code=1008)
-            await upstream.close()
+            with contextlib.suppress(Exception):
+                await client.close(code=1008)
+            with contextlib.suppress(Exception):
+                await upstream.close()
             return
 
 
@@ -186,7 +197,7 @@ async def dagster_subscriptions(client: WebSocket) -> None:
             subprotocols=protocols or None,
             open_timeout=10,
         ) as upstream:
-            _done, pending = await asyncio.wait(
+            done, pending = await asyncio.wait(
                 [
                     asyncio.create_task(_pump_client(client, upstream)),
                     asyncio.create_task(_pump_upstream(client, upstream)),
@@ -196,5 +207,14 @@ async def dagster_subscriptions(client: WebSocket) -> None:
             )
             for task in pending:
                 task.cancel()
+            # asyncio.wait stores exceptions instead of raising them; a task that
+            # died silently must still end the relay, not leave it streaming.
+            for task in done:
+                exc = task.exception()
+                if exc is not None:
+                    log.warning("subscription relay task failed: %s", exc)
     except (WebSocketDisconnect, OSError, websockets.WebSocketException):
-        return
+        pass
+    finally:
+        with contextlib.suppress(Exception):
+            await client.close()
