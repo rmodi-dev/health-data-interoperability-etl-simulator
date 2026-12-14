@@ -120,7 +120,8 @@ def test_sidebar_nav_is_labelled() -> None:
 
 def test_breakpoints_and_pinned_sidebar() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
-    assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["719", "519"]
+    assert re.findall(r"@media \(max-width: (\d+)px\)", css) == ["519"]
+    assert re.findall(r"@media \(max-height: (\d+)px\)", css) == ["719"]
     narrow = css.split("@media (max-width: 519px) {")[1]
     assert "position: static" not in narrow
     assert "position: sticky; top: var(--topbar-height)" in css
@@ -153,7 +154,7 @@ def test_no_grid_track_can_grow_to_its_content() -> None:
 
 def test_short_viewports_scroll_tables_vertically_with_a_pinned_header() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
-    short = css.split("@media (max-width: 719px) {")[1].split("}")[0]
+    short = css.split("@media (max-height: 719px) {")[1].split("}")[0]
     assert "max-height" in short
     assert "overflow-y: auto" in short
     head = css.split("thead th {")[1].split("}")[0]
@@ -161,6 +162,15 @@ def test_short_viewports_scroll_tables_vertically_with_a_pinned_header() -> None
     assert "top: 0" in head
     table_block = css.split("\ntable {")[1].split("}")[0]
     assert "overflow: hidden" not in table_block  # would break the sticky header
+
+
+def test_body_centring_is_the_default_and_only_signed_in_pages_align_left() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    main_block = css.split("\nmain {")[1].split("}")[0]
+    assert "margin: 0 auto" in main_block
+    assert ".shell:not(.shell--plain) main { margin: 0; }" in css
+    narrow = css.split("@media (max-width: 519px) {")[1]
+    assert ".shell:not(.shell--plain) main { margin: 0 auto; }" in narrow
 
 
 def test_users_actions_cell_stays_on_one_line() -> None:

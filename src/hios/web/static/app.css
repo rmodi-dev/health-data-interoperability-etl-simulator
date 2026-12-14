@@ -3,8 +3,9 @@
    override; keyboard focus rings; reduced-motion aware; responsive.
    Layout: opaque top bar and footer span the full width and bracket a vertical
    section sidebar that stays pinned below the top bar at every width. Signed-out
-   pages have no sidebar. Every grid track is minmax(0, 1fr) and the scroll
-   containers carry min-width: 0, so no table can widen its track or the page.
+   pages have no sidebar and centre their body; signed-in pages align beside the
+   sidebar. Every grid track is minmax(0, 1fr) and the scroll containers carry
+   min-width: 0, so no table can widen its track or the page.
    Plain CSS, no build step. */
 
 :root {
@@ -146,7 +147,6 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
   display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 }
 .shell--plain { grid-template-columns: minmax(0, 1fr); }
-.shell--plain main { margin: 0 auto; }
 
 .sidebar {
   position: sticky; top: var(--topbar-height); align-self: start; z-index: 15;
@@ -168,10 +168,13 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
   box-shadow: inset 3px 0 0 var(--primary);
 }
 
+/* Centred by default (sign-in, register); only the signed-in shell aligns the
+   body beside the sidebar. The narrow block re-centres with the same selector. */
 main {
   min-width: 0; width: 100%; max-width: 64rem;
-  margin: 0; padding: 1.75rem 1.5rem 2.5rem;
+  margin: 0 auto; padding: 1.75rem 1.5rem 2.5rem;
 }
+.shell:not(.shell--plain) main { margin: 0; }
 
 h1 { font-size: 1.9rem; line-height: 1.2; margin: .2rem 0 1rem; letter-spacing: -.01em; }
 h2 { font-size: 1.2rem; margin: 0 0 .75rem; }
@@ -325,9 +328,9 @@ footer {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Short viewports: long tables scroll vertically inside their wrapper, with the
-   header row pinned, instead of stretching the page. */
-@media (max-width: 719px) {
+/* Short viewports (height, not width): long tables scroll vertically inside
+   their wrapper, with the header row pinned, instead of stretching the page. */
+@media (max-height: 719px) {
   .table-wrap { max-height: 60vh; overflow-y: auto; }
 }
 
@@ -342,6 +345,7 @@ footer {
   .sections { flex-direction: row; flex-wrap: wrap; gap: .35rem; }
   .sections a.active { box-shadow: none; }
   .top-bar { justify-content: flex-start; flex-wrap: wrap; }
+  .shell:not(.shell--plain) main { margin: 0 auto; }
   main { margin: 0 auto; padding: 1.25rem 1rem 2rem; }
   h1 { font-size: 1.55rem; }
 }
