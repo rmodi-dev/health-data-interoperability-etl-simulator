@@ -2,7 +2,8 @@
 
 Anonymous cases are unit tests (no session cookie means no database connection).
 Role cases are integration tests; the upstream call is replaced so no Dagster or
-Prometheus process is needed.
+Prometheus process is needed. The fake upstream deliberately sends stale framing
+headers so the drop-and-recompute behaviour is actually exercised.
 """
 
 from collections.abc import Iterator
@@ -15,6 +16,8 @@ from hios.auth.service import create_session, register_user
 from hios.db.session import build_session_factory, session_scope
 from hios.web import routes_proxy
 from hios.web.app import create_app
+
+BODY = b"upstream-ok"
 
 
 def test_anonymous_dagster_redirects_to_sign_in() -> None:
@@ -31,14 +34,17 @@ def test_anonymous_prometheus_redirects_to_sign_in() -> None:
     assert r.headers["location"] == "/login"
 
 
-pytestmark_integration = pytest.mark.integration
-
-
 def _fake_send(method: str, url: str, body: bytes, headers: dict[str, str]) -> SimpleNamespace:
+    """Stale framing on purpose: httpx has already decoded the body by this point."""
     return SimpleNamespace(
-        content=b"upstream-ok",
+        content=BODY,
         status_code=200,
-        headers={"content-type": "text/html", "content-length": "11"},
+        headers={
+            "content-type": "text/html",
+            "content-length": "999",
+            "content-encoding": "gzip",
+            "connection": "keep-alive",
+        },
     )
 
 
@@ -69,8 +75,12 @@ def test_operator_reaches_dagster(proxy_client: TestClient, pg_engine) -> None:
     _sign_in(proxy_client, pg_engine, "operator", "po@example.org")
     r = proxy_client.get("/dagster/")
     assert r.status_code == 200
-    assert r.content == b"upstream-ok"
-    assert "content-length" not in {k.lower() for k in r.headers}
+    assert r.content == BODY
+    names = {k.lower() for k in r.headers}
+    # The upstream's stale framing is dropped; the response states its own length.
+    assert r.headers["content-length"] == str(len(BODY))
+    assert "content-encoding" not in names
+    assert "connection" not in names
 
 
 @pytest.mark.integration
