@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check build dist-check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up web web-up deps-audit
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -42,6 +42,13 @@ typecheck: ## Static type check (pyright)
 	@uv run pyright
 
 check: lint typecheck test ## Lint + types + tests
+
+# --- Packaging (install artifacts; the repo is the reproduction unit) ---
+build: ## Build sdist and wheel into dist/
+	@uv build
+
+dist-check: ## Verify the built wheel carries templates and static assets
+	@uv run python -m hios.dist_check
 
 # --- Database (Postgres in Docker; loopback-only) ---
 db-up: ## Start Postgres (detached) and wait for healthy

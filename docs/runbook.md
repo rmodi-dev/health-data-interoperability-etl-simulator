@@ -356,3 +356,48 @@ Signing out in one tab records a marker in `localStorage`. Every other tab of th
 Anonymous callers are handled by one rule, applied everywhere: a browser form post navigates to `/login`; an htmx request receives `401` with an `HX-Redirect` header, so no sign-in page is ever swapped into a fragment slot; the JSON endpoints `/whoami` and `/admin/ping` keep a machine-readable `401`. A signed-in account whose role is too low still gets `403` — that is a permission answer, not a sign-in prompt.
 
 An expired session is discovered on the next request rather than broadcast, because nothing signals it at the moment it lapses.
+
+## Building and verifying the install artifacts
+
+`make build` produces an sdist and a wheel in `dist/` (gitignored). `make dist-check` opens the newest wheel and confirms it carries the console's templates and scripts — a wheel that installs but ships no templates fails only when it renders its first page, so the check reads the artifact rather than the source tree.
+
+The **repository** is the unit of reproduction: it carries the lockfile, migrations, Compose file, Makefile and deployment config. The sdist is a Python-package archive and intentionally does not contain those; use a clone to run the stack.
+
+A clean clone proves the project stands up without anything left over in a working directory. Run it outside the working repo:
+
+```bash
+rm -rf /tmp/hios-clean
+git clone https://github.com/rmodi-dev/health-data-interoperability-etl-simulator.git /tmp/hios-clean
+cd /tmp/hios-clean
+git rev-parse --short HEAD
+uv sync
+uv run pytest -q          # unit tests pass; integration tests skip (no .env)
+uv run ruff check .
+uv run pyright
+uv build
+uv run python -m hios.dist_check
+```
+
+Then install the wheel into a throwaway environment and render a template from the installed package, which is what proves the assets travelled with it:
+
+```bash
+uv venv /tmp/hios-wheel-venv
+uv pip install --python /tmp/hios-wheel-venv/bin/python dist/*.whl
+/tmp/hios-wheel-venv/bin/python - <<'PY'
+import pathlib
+import hios
+from jinja2 import Environment, FileSystemLoader
+
+root = pathlib.Path(hios.__file__).parent / "web" / "templates"
+env = Environment(loader=FileSystemLoader(str(root)))
+html = env.get_template("base.html").render(
+    user=None, csrf="t", active_nav="", dagster_ui_url="",
+    dagster_is_loopback=False, oidc_providers=[],
+)
+assert "HIOS" in html
+print("wheel-templates-ok", hios.__version__)
+PY
+cd ~/health-data-interoperability-etl-simulator
+```
+
+Expect the unit count with every integration test skipped, `ruff`/`pyright` clean, `dist-check` reporting all required members present, and `wheel-templates-ok 0.1.0`. Remove `/tmp/hios-clean` and `/tmp/hios-wheel-venv` when finished; neither is part of the project.
