@@ -7,12 +7,15 @@
 # Funnel in front of the loopback-bound API.
 # Prometheus and postgres-exporter start with the stack and are memory-capped
 # so they cannot starve Postgres or Dagster on the 8 GB lab VM.
+# The PostgreSQL major is coupled to the pgdata volume format: 18+ images use
+# major-version-specific data directories and will not start on a 17 volume.
+# Moving it is a dump/restore migration, not a dependency bump.
 # =============================================================================
 name: hios
 
 services:
   postgres:
-    image: postgres:19-alpine
+    image: postgres:17-alpine
     container_name: hios-postgres
     restart: unless-stopped
     environment:

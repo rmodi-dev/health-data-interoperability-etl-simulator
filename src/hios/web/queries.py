@@ -166,8 +166,11 @@ def messages_rows(session: Session, limit: int = 100) -> list[dict[str, object]]
     counts_stmt = select(StagedLabResult.raw_message_id, func.count()).group_by(
         StagedLabResult.raw_message_id
     )
-    # .tuples() yields plain (UUID, int) tuples; dict() of Row objects fails pyright.
-    staged_counts: dict[uuid.UUID, int] = dict(session.execute(counts_stmt).tuples().all())
+    # Index the row instead of calling .tuples(): that method is deprecated in
+    # SQLAlchemy 2.1, and dict() over Row objects does not type-check on 2.0.
+    staged_counts: dict[uuid.UUID, int] = {
+        row[0]: row[1] for row in session.execute(counts_stmt).all()
+    }
     return [
         {
             "id": str(m.id),

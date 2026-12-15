@@ -69,3 +69,15 @@ def test_monitoring_services_are_memory_bounded() -> None:
     assert "--storage.tsdb.retention.size=256MB" in prom["command"]
     assert "promdata" in compose["volumes"]
     assert any(v.endswith(":ro") for v in prom["volumes"])
+
+
+def test_postgres_major_is_pinned_to_the_volume_format() -> None:
+    """The pgdata volume holds a 17-format data directory.
+
+    Postgres 18+ images expect major-version-specific subdirectories and refuse
+    to start on this layout, which takes the whole stack down through the
+    service_healthy dependency. Moving the major is a dump/restore migration, so
+    it must be a deliberate edit here rather than an automated bump.
+    """
+    compose = _compose()
+    assert compose["services"]["postgres"]["image"] == "postgres:17-alpine"

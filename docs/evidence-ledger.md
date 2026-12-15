@@ -73,3 +73,13 @@ Runtime gate at `7982b75`: admin sees both tools, operator sees Dagster only, vi
 
 - The subscription relay's 15-second session re-check is a backstop for a client holding a websocket without reloading the document. Because the injected listener now reloads the page immediately, the GUI cannot exercise it and no artifact was recorded for that path.
 - No benchmark, uptime or throughput figure exists anywhere in this repository.
+
+## Incident: a PostgreSQL major bump stopped the stack (2026-12-15)
+
+A Dependabot `docker-compose` pull request moved `postgres:17-alpine` to `postgres:19-alpine` and was merged. The 18+ images store data in major-version-specific subdirectories under `/var/lib/postgresql`; the existing `pgdata` volume holds a 17-format directory at `/var/lib/postgresql/data`, so the container refused to start. Because `mllp` and `api` wait on `service_healthy`, the whole stack stayed down.
+
+The container failed its pre-flight check before writing, so the volume was untouched. Restoring the tag to `postgres:17-alpine` brought the stack back with no data loss and no `pg_upgrade`.
+
+Two guards followed. Dependabot now ignores semver-major updates for `postgres` and `prom/prometheus`, and a unit test pins the PostgreSQL image so a major move requires a deliberate edit alongside a dump/restore. The lesson is sequencing: the ignore rules should have shipped with the original Dependabot config rather than after the first incident, because a guard added reactively leaves a window.
+
+The widened SQLAlchemy bound (2.0 to 2.1) also surfaced a deprecation — `Result.tuples()` is deprecated since 2.1.0. The staged-count query now indexes rows directly, which type-checks on both 2.0 and 2.1.
