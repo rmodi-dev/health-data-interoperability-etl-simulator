@@ -30,3 +30,22 @@ Both tools are served same-origin through the console application, behind its se
 - `DAGSTER_GRAPHQL_URL` moves to `/dagster/graphql`; server-side run-history reads use the new path.
 - Subpath hosting has known upstream rough edges (a missing favicon has been reported). Asset loading and the subscription relay are verified on the lab VM, not assumed.
 - The proxy adds a request hop for tool traffic only; console and FHIR paths are unaffected.
+
+## Verification
+
+Recorded from the gate on `7982b75` (CI run #110): Windows 222 passed / 121 skipped, VM 343 passed, ruff and pyright clean.
+
+- Admin sees both tools in the sidebar; operator sees Dagster only; viewer sees neither; anonymous callers are sent to sign-in.
+- Signing out in a console tab reloads both tool tabs to sign-in without intervention.
+- `/console/runs` still lists run history, confirming the move to `/dagster/graphql`.
+- Prometheus scrape targets `postgres` and `prometheus` both report `up` with no last error.
+
+### Two findings worth keeping
+
+**Dagster's CSP uses `strict-dynamic`.** Its policy is `script-src 'nonce-…' 'unsafe-inline' https: http: 'strict-dynamic'`. Once `strict-dynamic` is present the host allowlists are ignored, so an injected script executes only if it carries the current nonce. The nonce differs on every response, so the proxy reads it from the upstream `content-security-policy` header and applies it to the injected tag. The extracted value is restricted to base64/hex characters, so it cannot break out of the attribute. Prometheus sends no CSP, which is why the listener worked there first and masked the problem.
+
+**Prometheus's own metrics endpoint moves with the route prefix.** With `--web.route-prefix=/prometheus`, self-scraping must target `/prometheus/metrics`; leaving the default `/metrics` produced a 404 and a DOWN target while the console's health probes still reported all systems ok. The two checks measure different things, and that gap is worth remembering.
+
+### Not captured
+
+The subscription relay re-resolves the console session every 15 seconds and closes both sockets when it ends or cannot be verified. This is a backstop for a client that holds a websocket without reloading the document; because the injected listener now reloads the page immediately, the GUI cannot exercise it and no artifact was captured for that path.
