@@ -14,9 +14,9 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
 dependencies = [
-  "fastapi>=0.165.0,<0.166",
+  "fastapi>=0.165.0,<0.169",
   "uvicorn[standard]>=0.54.0,<0.55",
-  "sqlalchemy>=2.0.58,<2.1",
+  "sqlalchemy>=2.0.58,<2.2",
   "alembic>=1.20.1,<1.21",
   "psycopg[binary]>=3.3.9,<3.4",
   "pydantic>=2.14.4,<3",
