@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from typing import Any
 
 import httpx2
@@ -37,7 +38,9 @@ PROMETHEUS_PREFIX = "/prometheus"
 SESSION_RECHECK_SECONDS = 15
 TOOL_ROLES = ("operator", "admin")
 
-_SESSION_SCRIPT = b'<script src="/static/session.js" defer></script>'
+# Base64/hex only: the nonce is echoed into an attribute, so quotes, angle
+# brackets and whitespace must never survive the match.
+_NONCE = re.compile(r"nonce-([A-Za-z0-9+/=_-]+)")
 
 # Hop-by-hop and recomputed headers never cross the proxy in either direction.
 _DROP_RESPONSE = frozenset(
@@ -60,19 +63,25 @@ def _upstream(base: str) -> str:
     return base.rstrip("/")
 
 
-def _with_signout_listener(body: bytes, content_type: str) -> bytes:
+def _with_signout_listener(body: bytes, content_type: str, csp: str = "") -> bytes:
     """Add the console's sign-out listener to proxied HTML.
 
     Without it a tool tab keeps rendering after sign-out, because it has no
-    console chrome and therefore no storage listener. Non-HTML passes through
-    untouched, and HTML without a </head> is left alone rather than mangled.
+    console chrome and therefore no storage listener. Dagster's CSP uses
+    'strict-dynamic', which ignores host allowlists: the injected script runs only
+    with the upstream nonce, so it is read from the policy header and applied.
+    Non-HTML passes through untouched, and HTML without a </head> is left alone
+    rather than mangled.
     """
     if "text/html" not in content_type.lower():
         return body
     index = body.lower().find(b"</head>")
     if index < 0:
         return body
-    return body[:index] + _SESSION_SCRIPT + body[index:]
+    match = _NONCE.search(csp)
+    nonce = f' nonce="{match.group(1)}"' if match else ""
+    tag = f'<script src="/static/session.js" defer{nonce}></script>'.encode()
+    return body[:index] + tag + body[index:]
 
 
 def _send(method: str, url: str, body: bytes, headers: dict[str, str]) -> Any:
@@ -98,7 +107,9 @@ async def _forward(request: Request, base: str, minimum: str) -> Response:
     if location and location.startswith(target):
         out["location"] = location[len(target) :] or "/"
     content_type = upstream.headers.get("content-type", "")
-    payload = _with_signout_listener(upstream.content, content_type)
+    payload = _with_signout_listener(
+        upstream.content, content_type, upstream.headers.get("content-security-policy", "")
+    )
     with session_scope(session_factory(request)) as session:
         record_audit(session, user.id, "tool_proxy", f"{request.method} {request.url.path}")
     return Response(

@@ -126,3 +126,17 @@ def test_proxied_page_carries_the_signout_listener(
     r = proxy_client.get("/dagster/")
     assert b"/static/session.js" in r.content
     assert r.headers["content-length"] == str(len(r.content))
+
+
+def test_signout_listener_carries_the_upstream_csp_nonce() -> None:
+    """Dagster's CSP uses strict-dynamic, so an injected script needs the nonce."""
+    html = b"<html><head><title>t</title></head><body>x</body></html>"
+    csp = "script-src 'nonce-abc123DEF' 'unsafe-inline' https: 'strict-dynamic'"
+    out = routes_proxy._with_signout_listener(html, "text/html", csp)
+    assert b'nonce="abc123DEF"' in out
+    assert b"/static/session.js" in out
+    # No nonce in the policy means no nonce attribute, never a fabricated one.
+    assert b"nonce=" not in routes_proxy._with_signout_listener(html, "text/html", "")
+    # A value that could break out of the attribute is not matched at all.
+    hostile = "script-src 'nonce-abc\"onload=alert(1)'"
+    assert b"onload" not in routes_proxy._with_signout_listener(html, "text/html", hostile)
