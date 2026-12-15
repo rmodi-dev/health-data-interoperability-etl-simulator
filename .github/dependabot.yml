@@ -1,0 +1,68 @@
+# Weekly dependency updates. Version updates only — security updates are driven
+# by Dependabot alerts, which must be enabled in repository settings.
+#
+# docker and docker-compose are separate ecosystems: docker covers the Dockerfile
+# base image, docker-compose covers the pinned image tags in compose.yaml.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Africa/Kampala"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Africa/Kampala"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Africa/Kampala"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Africa/Kampala"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(compose)"
+    groups:
+      images:
+        patterns:
+          - "*"
