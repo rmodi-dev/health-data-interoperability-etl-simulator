@@ -76,9 +76,40 @@ jobs:
       - name: Production import smoke (no-dev)
         run: uv run --no-dev --frozen python -c "from hios.web.app import create_app; create_app(); print('prod-import-ok')"
 
+  # The runner installs Python from requires-python, so lint-and-test cannot see
+  # a base image that disagrees with it. Building the image and asking it what
+  # Python it actually runs closes that gap before merge.
+  build-image:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the runtime image
+        run: docker build -t hios-ci:${{ github.sha }} .
+
+      - name: Read the declared Python version
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import pathlib, tomllib
+          data = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          lower = data["project"]["requires-python"].split(">=")[1].split(",")[0].strip()
+          print(f"EXPECTED_PYTHON={lower}")
+          PY
+
+      - name: Runtime Python matches the declaration
+        run: |
+          docker run --rm -e EXPECTED_PYTHON hios-ci:${{ github.sha }} \
+            uv run --no-sync python -c "import os,sys; want=tuple(int(p) for p in os.environ['EXPECTED_PYTHON'].split('.')); assert sys.version_info[:2]==want,(sys.version,want); print('image-python-ok', sys.version.split()[0])"
+
+      - name: Application imports inside the image
+        run: |
+          docker run --rm hios-ci:${{ github.sha }} \
+            uv run --no-sync python -c "from hios.web.app import create_app; create_app(); print('image-import-ok')"
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: lint-and-test
+    needs: [lint-and-test, build-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write

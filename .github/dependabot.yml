@@ -3,6 +3,11 @@
 #
 # docker and docker-compose are separate ecosystems: docker covers the Dockerfile
 # base image, docker-compose covers the pinned image tags in compose.yaml.
+#
+# Infrastructure majors and the Python minor are ignored: moving Python, the
+# PostgreSQL major or the Prometheus major is a staged migration with its own
+# gate (re-lock, tooling targets, data-directory compatibility), not a weekly
+# bump. Patch and minor updates still arrive.
 version: 2
 
 updates:
@@ -51,6 +56,13 @@ updates:
       images:
         patterns:
           - "*"
+    ignore:
+      # python:3.12-slim -> 3.15-slim is a semver-minor move that contradicts
+      # requires-python, the lockfile constraint, ruff and pyright.
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
 
   - package-ecosystem: "docker-compose"
     directory: "/"
@@ -66,3 +78,12 @@ updates:
       images:
         patterns:
           - "*"
+    ignore:
+      # A PostgreSQL major changes the on-disk data directory; an existing
+      # volume will not start on the new major without a dump/restore.
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "prom/prometheus"
+        update-types:
+          - "version-update:semver-major"
