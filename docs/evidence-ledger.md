@@ -83,3 +83,23 @@ The container failed its pre-flight check before writing, so the volume was unto
 Two guards followed. Dependabot now ignores semver-major updates for `postgres` and `prom/prometheus`, and a unit test pins the PostgreSQL image so a major move requires a deliberate edit alongside a dump/restore. The lesson is sequencing: the ignore rules should have shipped with the original Dependabot config rather than after the first incident, because a guard added reactively leaves a window.
 
 The widened SQLAlchemy bound (2.0 to 2.1) also surfaced a deprecation — `Result.tuples()` is deprecated since 2.1.0. The staged-count query now indexes rows directly, which type-checks on both 2.0 and 2.1.
+
+## Documentation review and release (stage 12)
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `9616a8c` | #111 (gate) | README describes the system as built; verified doc index; Mermaid diagrams; security policy; this ledger and the clean-clone artifact |
+| `2743275` | #112 (gate) | Contributing guide, conduct policy, weekly Dependabot, PR gate checklist |
+| `587a44b` | #124 (gate) | Base image matches the declared Python; CI builds the runtime image; infrastructure majors guarded |
+| — | #125 (gate) | PostgreSQL 17 restored to match the volume format; deprecated `tuples()` call removed |
+| — | #126 (gate) | Runbook and plan reflect the system as built; dependency and incident decisions recorded |
+
+A dash marks a short SHA not captured at the time of writing; the commit is identifiable by its CI run.
+
+**Release:** `v0.1.0`, published 2026-12-15 17:20:26 UTC by the release job, not draft and not prerelease. <https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/releases/tag/v0.1.0>
+
+The tag points at the reviewed tree, after the documentation pass rather than before it. Suite at the tag: 347 tests (226 unit, 121 integration) green on Windows, on the lab VM and in CI. The running image reports Python 3.12.16, matching `requires-python`.
+
+The generated release notes were replaced. They had listed only Dependabot pull requests — including the Python 3.15 and PostgreSQL 19 bumps that were reverted before the tag — because the substantive work landed as direct commits rather than pull requests. The hand-written notes describe the release and state that boundary explicitly; they are kept at `docs/release-notes/v0.1.0.md`.
+
+Two README corrections followed the tag rather than a re-tag: the badge block was restored (it had been lost in a copy step) and the suite count was updated from 343 to 347. Published tags are not rewritten; corrections land on `main`.

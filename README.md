@@ -1,6 +1,7 @@
 # Health Data Interoperability & ETL Simulator
 
 [![CI/CD](https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/actions/workflows/ci-cd.yml)
+[![Release](https://img.shields.io/github/v/release/rmodi-dev/health-data-interoperability-etl-simulator)](https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -24,7 +25,7 @@ Claims here are backed by a test or a captured artifact — never by assertion.
 | A backup restored a destroyed volume with identical row counts | [drill transcript](docs/evidence/stage10-backup-restore.md) |
 | A fresh clone reproduces the suite; the wheel ships its templates | [clean-clone transcript](docs/evidence/stage11-clean-clone.md) |
 
-The suite stood at **343 tests** (222 unit, 121 integration) at the commit recorded in the [evidence ledger](docs/evidence-ledger.md), green on Windows, on the lab VM and in CI.
+At `v0.1.0` the suite stood at **347 tests** (226 unit, 121 integration), green on Windows, on the lab VM and in CI. CI also builds the runtime image and checks the Python inside it against `requires-python`. Per-stage commits, runs and artifacts are in the [evidence ledger](docs/evidence-ledger.md).
 
 ## Data flow
 
