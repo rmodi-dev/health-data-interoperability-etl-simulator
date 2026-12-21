@@ -190,7 +190,12 @@ def project_report(result: LabResult, order: LabOrder, patient: Patient) -> dict
 
 
 def publish_result(session: Session, result_id: uuid.UUID) -> dict[str, int]:
-    """Project one core result into up to four FHIR resources, idempotently."""
+    """Project one core result into up to four FHIR resources, idempotently.
+
+    Immutable-snapshot contract (ADR 0008): each curated result is a snapshot at
+    version 1; a correction is a new core result, hence a new Observation/report
+    logical id, never a rewrite of an existing payload.
+    """
     result = session.get(LabResult, result_id)
     if result is None:
         raise LookupError(f"core result {result_id} not found")

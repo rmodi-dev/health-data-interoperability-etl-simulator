@@ -118,7 +118,7 @@ Start at the [documentation index](docs/README.md).
 - [Runbook](docs/runbook.md) — operations, backup drill, troubleshooting, exposure
 - [Evidence ledger](docs/evidence-ledger.md) — each stage's commit, CI run and artifact
 - [Implementation plan](docs/implementation-plan.md) · [Test strategy](docs/test-strategy.md)
-- ADRs: [0001 Application stack](docs/adr/0001-stack.md) · [0002 Orchestration and run visibility](docs/adr/0002-orchestration-visibility.md) · [0003 GUI-first](docs/adr/0003-gui-first.md) · [0004 Auth and UI libraries](docs/adr/0004-auth-ui-libraries.md) · [0005 Authenticated public FHIR](docs/adr/0005-authenticated-public-fhir.md) · [0006 Proxied operator tools](docs/adr/0006-proxied-operator-tools.md) · [0007 R4B schema validation](docs/adr/0007-r4b-schema-validation.md)
+- ADRs: [0001 Application stack](docs/adr/0001-stack.md) · [0002 Orchestration and run visibility](docs/adr/0002-orchestration-visibility.md) · [0003 GUI-first](docs/adr/0003-gui-first.md) · [0004 Auth and UI libraries](docs/adr/0004-auth-ui-libraries.md) · [0005 Authenticated public FHIR](docs/adr/0005-authenticated-public-fhir.md) · [0006 Proxied operator tools](docs/adr/0006-proxied-operator-tools.md) · [0007 R4B schema validation](docs/adr/0007-r4b-schema-validation.md) · [0008 Immutable FHIR snapshots](docs/adr/0008-immutable-fhir-snapshots.md)
 - [VM infrastructure](infra/README.md) · [Contributing and local verification](CONTRIBUTING.md)
 
 ## Licence
