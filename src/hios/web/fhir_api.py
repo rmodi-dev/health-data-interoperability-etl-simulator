@@ -4,8 +4,9 @@ Access is authenticated and audited (ADR 0005): publicly reachable over Tailscal
 Funnel, but a console session is required. No write interactions exist.
 
 The CapabilityStatement declares only what is implemented. PROFILE_DECLARED is a
-urn containing spaces, so it is not a valid canonical URL and is reported as
-documentation rather than as a `profile` canonical.
+whitespace-free URN (valid canonical syntax), but no StructureDefinition is
+published for it, so it is reported as documentation rather than as a `profile`
+canonical.
 
 Builders are pure so they are unit-testable without a database.
 """

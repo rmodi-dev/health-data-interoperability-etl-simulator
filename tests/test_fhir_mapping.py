@@ -4,7 +4,12 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from hios.db.models import UCUM_SYSTEM, LabResult, Patient, Specimen
+from fhir.resources.R4B.diagnosticreport import DiagnosticReport as R4BDiagnosticReport
+from fhir.resources.R4B.observation import Observation as R4BObservation
+from fhir.resources.R4B.patient import Patient as R4BPatient
+from fhir.resources.R4B.specimen import Specimen as R4BSpecimen
+
+from hios.db.models import UCUM_SYSTEM, LabOrder, LabResult, Patient, Specimen
 from hios.fhir.r4b import (
     OBSERVATION_STATUS,
     PROFILE_DECLARED,
@@ -12,6 +17,8 @@ from hios.fhir.r4b import (
     _quantity,
     project_observation,
     project_patient,
+    project_report,
+    project_specimen,
 )
 
 CURATED = ("final", "corrected", "preliminary", "withdrawn", "cancelled")
@@ -91,3 +98,35 @@ def test_observation_reference_range_is_a_ucum_quantity_pair() -> None:
         assert quantity["unit"] == "g/dL"
         assert quantity["system"] == UCUM_SYSTEM
         assert quantity["code"] == "g/dL"
+
+
+def test_patient_payload_validates_against_r4b() -> None:
+    R4BPatient.model_validate(project_patient(_patient()))
+
+
+def test_specimen_payload_validates_against_r4b() -> None:
+    patient = _patient()
+    specimen = Specimen(id=uuid.uuid4(), lab_order_id=uuid.uuid4(), specimen_identifier="SPM-1")
+    R4BSpecimen.model_validate(project_specimen(specimen, patient))
+
+
+def test_observation_payload_validates_against_r4b() -> None:
+    patient = _patient()
+    result = _result(patient)
+    result.reference_low = Decimal("12.000000")
+    result.reference_high = Decimal("16.000000")
+    result.issued_at = datetime(2026, 1, 1, 1, 0, 0, tzinfo=UTC)
+    specimen = Specimen(id=uuid.uuid4(), lab_order_id=uuid.uuid4(), specimen_identifier="SPM-1")
+    R4BObservation.model_validate(project_observation(result, patient, specimen))
+
+
+def test_report_payload_validates_against_r4b() -> None:
+    patient = _patient()
+    result = _result(patient)
+    order = LabOrder(
+        id=uuid.uuid4(),
+        patient_id=patient.id,
+        filler_order_id="FIL-1",
+        source_system="SYNTH_LIS",
+    )
+    R4BDiagnosticReport.model_validate(project_report(result, order, patient))

@@ -22,6 +22,7 @@ Reader-facing documentation for the Health Data Interoperability & ETL Simulator
 - [ADR 0004: Auth and UI libraries](adr/0004-auth-ui-libraries.md) — supersedes the auth clause of 0001
 - [ADR 0005: The public FHIR endpoint is authenticated](adr/0005-authenticated-public-fhir.md) — amends FR-11
 - [ADR 0006: Dagster and Prometheus are served through a session-gated proxy](adr/0006-proxied-operator-tools.md)
+- [ADR 0007: R4B schema validation and a canonical-safe profile URN](docs/adr/0007-r4b-schema-validation.md)
 
 ## Captured evidence
 

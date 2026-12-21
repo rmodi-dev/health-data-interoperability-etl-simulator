@@ -31,7 +31,9 @@ from hios.db.models import (
     Specimen,
 )
 
-PROFILE_DECLARED = "urn:hios:profile:au-core-inspired-r4b (subset; not AU Core conformance)"
+# Whitespace-free URN: meta.profile is a FHIR canonical (fhir-core Uri pattern ^\S*$).
+# The honesty boundary lives in the module docstring, SYNTHETIC_NOTE and ADR 0007.
+PROFILE_DECLARED = "urn:hios:profile:au-core-inspired-r4b-subset"
 
 OBSERVATION_STATUS = {
     "final": "final",

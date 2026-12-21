@@ -45,6 +45,7 @@ dev = [
   "pyyaml>=6.0.4,<7",
   "dagster-webserver>=1.10,<2",
   "dagster-dg-cli>=1.13,<2",
+  "fhir-resources>=8.4.0,<9",
 ]
 
 [build-system]
