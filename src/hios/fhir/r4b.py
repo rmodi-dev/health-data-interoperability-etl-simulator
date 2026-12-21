@@ -54,6 +54,21 @@ REPORT_STATUS = {
 GENDER = {"M": "male", "F": "female"}
 
 
+class UnmappedStatusError(ValueError):
+    """A curated result_status word has no FHIR status mapping.
+
+    Projection runs after curation, so this signals a contract breach in the
+    curated vocabulary rather than a data condition; it must fail loudly.
+    """
+
+
+def _fhir_status(mapping: dict[str, str], curated: str, resource_type: str) -> str:
+    status = mapping.get(curated)
+    if status is None:
+        raise UnmappedStatusError(f"{resource_type}: unmapped curated result_status {curated!r}")
+    return status
+
+
 def _iso(value: datetime | date | None) -> str | None:
     return value.isoformat() if value is not None else None
 
@@ -116,7 +131,7 @@ def project_observation(
         "resourceType": "Observation",
         "id": str(result.id),
         "meta": {"versionId": "1", "profile": [PROFILE_DECLARED]},
-        "status": OBSERVATION_STATUS[result.result_status],
+        "status": _fhir_status(OBSERVATION_STATUS, result.result_status, "Observation"),
         "code": {
             "coding": [
                 {
@@ -166,7 +181,7 @@ def project_report(result: LabResult, order: LabOrder, patient: Patient) -> dict
         "resourceType": "DiagnosticReport",
         "id": f"report-{result.id}",
         "meta": {"versionId": "1", "profile": [PROFILE_DECLARED]},
-        "status": REPORT_STATUS[result.result_status],
+        "status": _fhir_status(REPORT_STATUS, result.result_status, "DiagnosticReport"),
         "code": {"coding": [coding]},
         "subject": {"reference": f"Patient/{patient.id}"},
         "effectiveDateTime": _iso(result.observed_at),

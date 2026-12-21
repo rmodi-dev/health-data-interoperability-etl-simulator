@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
 from fhir.resources.R4B.diagnosticreport import DiagnosticReport as R4BDiagnosticReport
 from fhir.resources.R4B.observation import Observation as R4BObservation
 from fhir.resources.R4B.patient import Patient as R4BPatient
@@ -14,6 +15,7 @@ from hios.fhir.r4b import (
     OBSERVATION_STATUS,
     PROFILE_DECLARED,
     REPORT_STATUS,
+    UnmappedStatusError,
     _quantity,
     project_observation,
     project_patient,
@@ -130,3 +132,29 @@ def test_report_payload_validates_against_r4b() -> None:
         source_system="SYNTH_LIS",
     )
     R4BDiagnosticReport.model_validate(project_report(result, order, patient))
+
+
+def test_observation_rejects_unmapped_status_word() -> None:
+    patient = _patient()
+    result = _result(patient)
+    result.result_status = "unknown-word"
+    with pytest.raises(UnmappedStatusError) as excinfo:
+        project_observation(result, patient, None)
+    assert "unknown-word" in str(excinfo.value)
+    assert "Observation" in str(excinfo.value)
+
+
+def test_report_rejects_unmapped_status_word() -> None:
+    patient = _patient()
+    result = _result(patient)
+    result.result_status = "unknown-word"
+    order = LabOrder(
+        id=uuid.uuid4(),
+        patient_id=patient.id,
+        filler_order_id="FIL-1",
+        source_system="SYNTH_LIS",
+    )
+    with pytest.raises(UnmappedStatusError) as excinfo:
+        project_report(result, order, patient)
+    assert "unknown-word" in str(excinfo.value)
+    assert "DiagnosticReport" in str(excinfo.value)
