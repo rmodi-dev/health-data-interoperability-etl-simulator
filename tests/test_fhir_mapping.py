@@ -74,3 +74,20 @@ def test_observation_maps_curated_word_and_references() -> None:
     assert obs["subject"]["reference"] == f"Patient/{patient.id}"
     assert obs["specimen"]["reference"] == f"Specimen/{specimen.id}"
     assert obs["valueQuantity"]["unit"] == "g/dL"
+
+
+def test_observation_reference_range_is_a_ucum_quantity_pair() -> None:
+    patient = _patient()
+    result = _result(patient)
+    result.reference_low = Decimal("12.000000")
+    result.reference_high = Decimal("16.000000")
+    obs = project_observation(result, patient, None)
+    (rr,) = obs["referenceRange"]
+    assert set(rr) == {"low", "high"}
+    for bound, exact in (("low", Decimal("12.0")), ("high", Decimal("16.0"))):
+        quantity = rr[bound]
+        assert set(quantity) == {"value", "unit", "system", "code"}
+        assert Decimal(str(quantity["value"])) == exact
+        assert quantity["unit"] == "g/dL"
+        assert quantity["system"] == UCUM_SYSTEM
+        assert quantity["code"] == "g/dL"

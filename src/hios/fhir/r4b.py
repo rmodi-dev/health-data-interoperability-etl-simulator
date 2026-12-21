@@ -138,8 +138,12 @@ def project_observation(
     if result.abnormal_flag:
         resource["interpretation"] = [{"text": result.abnormal_flag}]
     if result.reference_low is not None and result.reference_high is not None:
+        unit = result.unit_code or "1"
         resource["referenceRange"] = [
-            {"low": float(result.reference_low), "high": float(result.reference_high)}
+            {
+                "low": _quantity(result.reference_low, unit),
+                "high": _quantity(result.reference_high, unit),
+            }
         ]
     return resource
 
