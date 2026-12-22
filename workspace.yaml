@@ -1,0 +1,9 @@
+# Shared Dagster workspace for the lab VM. make dagster-up passes -w workspace.yaml
+# to BOTH the daemon and the webserver so they agree on the code location name.
+# The console's GraphQL selector references this name (WebSettings.dagster_location_name);
+# a mismatch makes the daemon fail to dequeue manually launched runs with
+# DagsterCodeLocationNotFoundError.
+load_from:
+  - python_module:
+      module_name: hios.pipeline.assets
+      location_name: hios.pipeline.assets

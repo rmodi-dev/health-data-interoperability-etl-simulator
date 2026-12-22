@@ -145,9 +145,9 @@ pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish
 dagster-up: ## Start Dagster daemon (background) + webserver under /dagster on 127.0.0.1:3000
 	@mkdir -p .dagster_home
 	@test -f .dagster_home/dagster.yaml || cp deploy/dagster.yaml .dagster_home/dagster.yaml
-	@DAGSTER_HOME=$(CURDIR)/.dagster_home nohup uv run dagster-daemon run > .dagster_home/daemon.log 2>&1 & echo $$! > .dagster_home/daemon.pid
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home nohup uv run dagster-daemon run -w workspace.yaml > .dagster_home/daemon.log 2>&1 & echo $$! > .dagster_home/daemon.pid
 	@echo "daemon pid $$(cat .dagster_home/daemon.pid); log .dagster_home/daemon.log"
-	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dagster-webserver -m hios.pipeline.assets -h 127.0.0.1 -p 3000 -l /dagster
+	@DAGSTER_HOME=$(CURDIR)/.dagster_home uv run dagster-webserver -w workspace.yaml -h 127.0.0.1 -p 3000 -l /dagster
 
 dagster-down: ## Stop the background Dagster daemon (webserver: Ctrl+C in its terminal)
 	@if [ -f .dagster_home/daemon.pid ]; then kill $$(cat .dagster_home/daemon.pid) 2>/dev/null || true; rm -f .dagster_home/daemon.pid; fi
