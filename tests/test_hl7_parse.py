@@ -113,3 +113,15 @@ def test_ts_and_date_edge_cases() -> None:
     assert parse_date("20260230") is None  # Feb 30
     assert parse_ts("20260101") == datetime(2026, 1, 1, tzinfo=UTC)
     assert parse_ts("20260101010203") == datetime(2026, 1, 1, 1, 2, 3, tzinfo=UTC)
+
+
+def test_crlf_payload_parses_identically_to_cr() -> None:
+    (expected,) = parse_oru_r01(VALID)
+    (actual,) = parse_oru_r01(VALID.replace("\r", "\r\n"))
+    assert actual == expected
+
+
+def test_lf_payload_parses_identically_to_cr() -> None:
+    (expected,) = parse_oru_r01(VALID)
+    (actual,) = parse_oru_r01(VALID.replace("\r", "\n"))
+    assert actual == expected

@@ -139,7 +139,11 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
 
     PID/OBR context is attached to each OBX that follows it, matching ORU^R01
     segment ordering. Returns [] for a message with no OBX segments.
+
+    Line endings are normalised to CR first so CRLF/LF payloads (editors, HTTP
+    uploads, fixtures) parse identically to wire CR-terminated ER7.
     """
+    payload = payload.replace("\r\n", "\r").replace("\n", "\r")
     field_sep, comp_sep, _sub_sep = _encoding(payload)
 
     patient: dict[str, Any] = {}
