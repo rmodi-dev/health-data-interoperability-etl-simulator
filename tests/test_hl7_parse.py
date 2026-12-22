@@ -125,3 +125,12 @@ def test_lf_payload_parses_identically_to_cr() -> None:
     (expected,) = parse_oru_r01(VALID)
     (actual,) = parse_oru_r01(VALID.replace("\r", "\n"))
     assert actual == expected
+
+
+def test_truncated_msh_raises_value_error_not_index_error() -> None:
+    with pytest.raises(ValueError):
+        parse_oru_r01("MSH")
+
+
+def test_msh_with_separator_but_no_encoding_chars_is_tolerated() -> None:
+    assert parse_oru_r01("MSH|") == []

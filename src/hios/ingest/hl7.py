@@ -88,6 +88,8 @@ def _encoding(payload: str) -> tuple[str, str, str]:
     """Return (field_sep, comp_sep, sub_sep) from the MSH header."""
     if not payload.startswith("MSH"):
         raise ValueError("payload does not start with an MSH segment")
+    if len(payload) < 4:
+        raise ValueError("MSH header is truncated: missing field separator (MSH-1)")
     field_sep = payload[3]
     enc = payload[4:8]
     comp_sep = enc[0] if len(enc) >= 1 else DEFAULT_COMP_SEP
