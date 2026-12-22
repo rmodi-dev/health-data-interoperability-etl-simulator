@@ -12,8 +12,9 @@ Synthetic data only.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -97,18 +98,46 @@ def _encoding(payload: str) -> tuple[str, str, str]:
     return field_sep, comp_sep, sub_sep
 
 
+_TS_OFFSET = re.compile(r"([+-])(\d{2})(\d{2})$")
+_TS_FRACTIONAL = re.compile(r"\.\d+")
+
+
 def parse_ts(value: str) -> datetime | None:
-    """Parse an HL7 TS (YYYYMMDD[HHMMSS]) into an aware UTC datetime."""
-    digits = "".join(ch for ch in value if ch.isdigit())
+    """Parse an HL7 TS (YYYYMMDD[HHMMSS[.S...]][+/-ZZZZ]) into an aware UTC datetime.
+
+    If a timezone offset is present, the local time is converted to UTC. If
+    absent, the value is treated as UTC (synthetic data assumption). Fractional
+    seconds are stripped — HL7 allows them but we don't store sub-second
+    precision.
+    """
+    offset_match = _TS_OFFSET.search(value)
+    offset_td: timedelta | None = None
+    ts_body = value
+
+    if offset_match is not None:
+        sign = 1 if offset_match.group(1) == "+" else -1
+        offset_td = timedelta(hours=int(offset_match.group(2)), minutes=int(offset_match.group(3)))
+        if sign < 0:
+            offset_td = -offset_td
+        ts_body = value[: offset_match.start()]
+
+    # Strip fractional seconds (.SSS...) before digit extraction.
+    ts_body = _TS_FRACTIONAL.sub("", ts_body)
+
+    digits = "".join(ch for ch in ts_body if ch.isdigit())
     if len(digits) < 8:
         return None
     year, month, day = int(digits[0:4]), int(digits[4:6]), int(digits[6:8])
     hour = int(digits[8:10]) if len(digits) >= 10 else 0
     minute = int(digits[10:12]) if len(digits) >= 12 else 0
     second = int(digits[12:14]) if len(digits) >= 14 else 0
+
     try:
+        if offset_td is not None:
+            local_dt = datetime(year, month, day, hour, minute, second, tzinfo=timezone(offset_td))
+            return local_dt.astimezone(UTC)
         return datetime(year, month, day, hour, minute, second, tzinfo=UTC)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
 
 

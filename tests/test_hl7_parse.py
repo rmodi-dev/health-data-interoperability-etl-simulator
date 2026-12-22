@@ -134,3 +134,22 @@ def test_truncated_msh_raises_value_error_not_index_error() -> None:
 
 def test_msh_with_separator_but_no_encoding_chars_is_tolerated() -> None:
     assert parse_oru_r01("MSH|") == []
+
+
+def test_parse_ts_converts_positive_offset_to_utc() -> None:
+    # 12:00 IST (+05:30) = 06:30 UTC
+    result = parse_ts("20260101120000+0530")
+    assert result == datetime(2026, 1, 1, 6, 30, 0, tzinfo=UTC)
+
+
+def test_parse_ts_converts_negative_offset_to_utc() -> None:
+    # 12:00 EST (-05:00) = 17:00 UTC
+    result = parse_ts("20260101120000-0500")
+    assert result == datetime(2026, 1, 1, 17, 0, 0, tzinfo=UTC)
+
+
+def test_parse_ts_strips_fractional_seconds_before_converting() -> None:
+    # Fractional seconds are allowed in HL7 TS but not stored.
+    # 12:00:00.500 +05:30 still converts to 06:30:00 UTC.
+    result = parse_ts("20260101120000.500+0530")
+    assert result == datetime(2026, 1, 1, 6, 30, 0, tzinfo=UTC)
