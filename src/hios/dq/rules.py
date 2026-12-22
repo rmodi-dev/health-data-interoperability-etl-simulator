@@ -45,7 +45,7 @@ def _finding(
 
 
 def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
-    """Apply the six rules; return drafts in rule order."""
+    """Apply the seven rules; return drafts in rule order."""
     findings: list[FindingDraft] = []
 
     if not staged.patient_identifier:
@@ -125,6 +125,23 @@ def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
                     f"{sorted(allowed)}, but the feed declared '{staged.abnormal_flag}'.",
                 )
             )
+    if (
+        staged.observed_at is not None
+        and staged.issued_at is not None
+        and staged.issued_at < staged.observed_at
+    ):
+        findings.append(
+            _finding(
+                "DQ-07",
+                "Issue time is not earlier than observation time",
+                "consistency",
+                "error",
+                "issued_at",
+                staged.issued_at.isoformat(),
+                f"issued_at {staged.issued_at.isoformat()} precedes observed_at "
+                f"{staged.observed_at.isoformat()}; issue cannot precede observation.",
+            )
+        )
     return findings
 
 

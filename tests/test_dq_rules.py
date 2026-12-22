@@ -39,6 +39,7 @@ def _row(**overrides: object) -> StagedLabResult:
         ({"value_numeric": None, "value_text": None}, "DQ-04"),
         ({"test_code_system": "http://example.org/codes"}, "DQ-05"),
         ({"abnormal_flag": "H"}, "DQ-06"),
+        ({"issued_at": datetime(2025, 1, 1, tzinfo=UTC)}, "DQ-07"),
     ],
 )
 def test_rule_fires(overrides: dict[str, object], rule: str) -> None:
@@ -85,3 +86,13 @@ def test_compatible_flags_include_critical_variants() -> None:
     assert compatible_flags(Decimal("6.0"), low, high) == frozenset({"L", "LL"})
     assert compatible_flags(Decimal("16.1"), low, high) == frozenset({"H", "HH"})
     assert compatible_flags(Decimal("25.0"), low, high) == frozenset({"H", "HH"})
+
+
+def test_temporal_consistency_metadata_and_boundary() -> None:
+    inverted = evaluate(_row(issued_at=datetime(2025, 12, 31, tzinfo=UTC)))
+    (finding,) = [f for f in inverted if f.rule_code == "DQ-07"]
+    assert finding.severity == "error"
+    assert finding.dama_dimension == "consistency"
+    assert verdict(inverted) == "quarantined"
+    equal = evaluate(_row(issued_at=datetime(2026, 1, 1, tzinfo=UTC)))
+    assert all(f.rule_code != "DQ-07" for f in equal)

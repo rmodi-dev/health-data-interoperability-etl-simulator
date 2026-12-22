@@ -113,3 +113,22 @@ async def _send_one(factory: sessionmaker[Session], payload: str) -> None:
     finally:
         server.close()
         await server.wait_closed()
+
+
+def test_inverted_timestamps_quarantined_with_temporal_finding(db_session: Session) -> None:
+    payload = (
+        "MSH|^~&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101120000||ORU^R01|DQ-TIME|P|2.5.1\r"
+        "PID|1||MRN-123^^^SYNTH^MR||SYNTHETIC^Test||19800101|M\r"
+        "OBR|1|ORD-1|FIL-1|718-7^Hemoglobin^LN|||20260101120000\r"
+        "OBX|1|NM|718-7^Hemoglobin^LN||13.5|g/dL|12.0-16.0|N|||F||||20260101110000\r"
+    )
+    _stage_payload(db_session, payload, "DQ-TIME")
+    summary = gate_pending(db_session)
+    assert summary["quarantined"] == 1
+    finding = db_session.execute(
+        select(DqaFinding).where(DqaFinding.rule_code == "DQ-07")
+    ).scalar_one()
+    assert finding.dama_dimension == "consistency"
+    assert finding.severity == "error"
+    staged = db_session.execute(select(StagedLabResult)).scalar_one()
+    assert staged.dqa_disposition == "quarantined"
