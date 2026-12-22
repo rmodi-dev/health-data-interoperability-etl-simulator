@@ -165,6 +165,18 @@ def _to_decimal(value: str) -> Decimal | None:
         return None
 
 
+def _map_status(code: str, locator: str) -> str:
+    """Map an OBX-11 result-status code to a curated word.
+
+    The empty code is treated as final for synthetic feeds (documented). Any
+    other unmapped code is a contract breach: raise a controlled parse error
+    rather than silently masking it as final.
+    """
+    if code in _STATUS_MAP:
+        return _STATUS_MAP[code]
+    raise ValueError(f"{locator}: unmapped OBX-11 result status {code!r}")
+
+
 def parse_oru_r01(payload: str) -> list[StagedResultInput]:
     """Parse an ORU^R01 ER7 message into one StagedResultInput per OBX.
 
@@ -259,7 +271,7 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
                     unit_code=_field(fields, 5) or None,
                     reference_range_text=_field(fields, 6) or None,
                     abnormal_flag=_field(fields, 7) or None,
-                    result_status=_STATUS_MAP.get(_field(fields, 10), "final"),
+                    result_status=_map_status(_field(fields, 10), f"OBX-{set_id}"),
                     observed_at=order.get("observed_at"),
                     issued_at=parse_ts(_field(fields, 14)),  # OBX-15 issue date
                 )

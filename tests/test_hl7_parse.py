@@ -69,7 +69,6 @@ def test_status_normalised_once_at_the_edge() -> None:
         ("W", "withdrawn"),
         ("X", "cancelled"),
         ("", "final"),
-        ("Q", "final"),  # unknown code falls back, never leaks raw codes
     ):
         payload = VALID.replace("|||F||||", f"|||{code}||||")
         (r,) = parse_oru_r01(payload)
@@ -177,3 +176,9 @@ def test_new_pid_resets_order_and_specimen_context() -> None:
     assert second.patient_identifier == "MRN-999"
     assert second.filler_order_id is None
     assert second.specimen_identifier is None
+
+
+def test_unknown_obx11_status_raises_parse_error() -> None:
+    payload = VALID.replace("|||F||||", "|||Q||||")
+    with pytest.raises(ValueError, match="unmapped OBX-11"):
+        parse_oru_r01(payload)
