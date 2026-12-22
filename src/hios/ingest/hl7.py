@@ -187,6 +187,10 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
         fields = segment[4:].split(field_sep)
 
         if seg_id == "PID":
+            # A new patient starts a fresh context: order/specimen from a prior
+            # patient must not bleed into this one.
+            order = {}
+            specimen = {}
             pid3 = _field(fields, 2)
             patient_name = _field(fields, 4)  # PID-5: family^given^middle^suffix^prefix
             patient = {
@@ -198,6 +202,8 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
                 "patient_sex": _field(fields, 7) or None,
             }
         elif seg_id == "OBR":
+            # A new order resets the specimen context (an SPM belongs to one order).
+            specimen = {}
             service = _field(fields, 3)
             order = {
                 "placer_order_id": _field(fields, 1) or None,

@@ -153,3 +153,27 @@ def test_parse_ts_strips_fractional_seconds_before_converting() -> None:
     # 12:00:00.500 +05:30 still converts to 06:30:00 UTC.
     result = parse_ts("20260101120000.500+0530")
     assert result == datetime(2026, 1, 1, 6, 30, 0, tzinfo=UTC)
+
+
+def test_new_obr_resets_specimen_context() -> None:
+    obr2 = "OBR|2|ORD-2|FIL-2|2951-2^Sodium^LN|||20260101000000\r"
+    payload = (
+        VALID.replace(OBR_LINE, OBR_LINE + "SPM|1|SPM-1^^^SYNTH\r")
+        + obr2
+        + "OBX|2|NM|2951-2^Sodium^LN||140|mmol/L|135-145|N|||F\r"
+    )
+    first, second = parse_oru_r01(payload)
+    assert first.specimen_identifier == "SPM-1"
+    assert second.specimen_identifier is None
+    assert second.filler_order_id == "FIL-2"
+
+
+def test_new_pid_resets_order_and_specimen_context() -> None:
+    pid2 = "PID|2||MRN-999^^^SYNTH^MR||OTHER^Patient||19900101|F\r"
+    payload = VALID + pid2 + "OBX|2|NM|718-7^Hemoglobin^LN||14.0|g/dL|12.0-16.0|N|||F\r"
+    first, second = parse_oru_r01(payload)
+    assert first.patient_identifier == "MRN-123"
+    assert first.filler_order_id == "FIL-1"
+    assert second.patient_identifier == "MRN-999"
+    assert second.filler_order_id is None
+    assert second.specimen_identifier is None
