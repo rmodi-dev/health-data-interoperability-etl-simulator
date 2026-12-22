@@ -121,6 +121,7 @@ async def upload_submit(
             rejected += 1
 
     settings = Settings()
+
     with session_scope(_factory(request)) as session:
         pre_existing = _count_existing(session, pairs)
     # This route runs on the server's event loop: await the coroutine directly.
@@ -134,6 +135,7 @@ async def upload_submit(
             "file_upload",
             f"name={file.filename} messages={len(messages)} landed={summary['landed']}",
         )
+
     return render(
         request,
         "console/upload_result.html",

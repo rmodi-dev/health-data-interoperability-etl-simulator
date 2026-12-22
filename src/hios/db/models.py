@@ -139,6 +139,7 @@ class StagedLabResult(Base):
 
     value_numeric: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     value_text: Mapped[str | None] = mapped_column(Text)
+    value_type: Mapped[str | None] = mapped_column(String(8))
     unit_code: Mapped[str | None] = mapped_column(String(32))
     reference_range_text: Mapped[str | None] = mapped_column(String(64))
     abnormal_flag: Mapped[str | None] = mapped_column(String(8))

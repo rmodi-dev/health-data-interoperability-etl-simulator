@@ -74,9 +74,11 @@ def test_published_statuses_are_fhir_words_only(db_session: Session) -> None:
 def test_corrected_restatement_is_a_new_immutable_snapshot(db_session: Session) -> None:
     _land_gate_promote(db_session, "AMEND-1", _oru_amendment("AMEND-1", "F"))
     assert publish_core(db_session) == {"results": 1, "created": 4, "existing": 0}
+
     original = db_session.execute(
         select(FhirResource).where(FhirResource.resource_type == "Observation")
     ).scalar_one()
+
     original_sha = original.payload_sha256
     original_logical_id = original.logical_id
 
@@ -88,6 +90,7 @@ def test_corrected_restatement_is_a_new_immutable_snapshot(db_session: Session) 
         .scalars()
         .all()
     )
+
     assert len(observations) == 2
     assert {o.payload["status"] for o in observations} == {"final", "corrected"}
     assert all(o.version_id == "1" for o in observations)

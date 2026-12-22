@@ -40,6 +40,7 @@ def _row(**overrides: object) -> StagedLabResult:
         ({"test_code_system": "http://example.org/codes"}, "DQ-05"),
         ({"abnormal_flag": "H"}, "DQ-06"),
         ({"issued_at": datetime(2025, 1, 1, tzinfo=UTC)}, "DQ-07"),
+        ({"value_type": "NM", "value_numeric": None, "value_text": "n/a"}, "DQ-08"),
     ],
 )
 def test_rule_fires(overrides: dict[str, object], rule: str) -> None:
@@ -96,3 +97,13 @@ def test_temporal_consistency_metadata_and_boundary() -> None:
     assert verdict(inverted) == "quarantined"
     equal = evaluate(_row(issued_at=datetime(2026, 1, 1, tzinfo=UTC)))
     assert all(f.rule_code != "DQ-07" for f in equal)
+
+
+def test_malformed_numeric_is_warning_and_st_text_is_clean() -> None:
+    fell_back = evaluate(_row(value_type="NM", value_numeric=None, value_text="n/a"))
+    (finding,) = [f for f in fell_back if f.rule_code == "DQ-08"]
+    assert finding.severity == "warning"
+    assert finding.dama_dimension == "validity"
+    assert verdict(fell_back) == "passed"
+    genuine_text = evaluate(_row(value_type="ST", value_numeric=None, value_text="see note"))
+    assert all(f.rule_code != "DQ-08" for f in genuine_text)

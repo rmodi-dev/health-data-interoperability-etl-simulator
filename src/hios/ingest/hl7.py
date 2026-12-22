@@ -64,6 +64,7 @@ class StagedResultInput:
     test_display: str | None = None
     value_numeric: Decimal | None = None
     value_text: str | None = None
+    value_type: str | None = None
     unit_code: str | None = None
     reference_range_text: str | None = None
     abnormal_flag: str | None = None
@@ -268,6 +269,7 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
                     test_display=_component(identifier, 1, comp_sep) or order.get("test_display"),
                     value_numeric=value_numeric,
                     value_text=value_text,
+                    value_type=value_type or None,
                     unit_code=_field(fields, 5) or None,
                     reference_range_text=_field(fields, 6) or None,
                     abnormal_flag=_field(fields, 7) or None,

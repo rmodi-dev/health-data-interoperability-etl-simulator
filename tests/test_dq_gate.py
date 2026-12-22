@@ -46,6 +46,27 @@ def test_missing_pid_row_is_quarantined_with_finding(db_session: Session) -> Non
     assert staged.dqa_disposition == "quarantined"
 
 
+def test_non_numeric_nm_carries_value_type_and_warns(db_session: Session) -> None:
+    payload = (
+        "MSH|^~&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|DQ-NM|P|2.5.1\r"
+        "PID|1||MRN-123^^^SYNTH^MR||SYNTHETIC^Test||19800101|M\r"
+        "OBR|1|ORD-1|FIL-1|718-7^Hemoglobin^LN|||20260101000000\r"
+        "OBX|1|NM|718-7^Hemoglobin^LN||n/a|g/dL|12.0-16.0|N|||F||||20260101010000\r"
+    )
+    _stage_payload(db_session, payload, "DQ-NM")
+    staged = db_session.execute(select(StagedLabResult)).scalar_one()
+    assert staged.value_type == "NM"
+    assert staged.value_numeric is None
+    assert staged.value_text == "n/a"
+    summary = gate_pending(db_session)
+    assert summary["passed"] == 1
+    assert summary["quarantined"] == 0
+    finding = db_session.execute(
+        select(DqaFinding).where(DqaFinding.rule_code == "DQ-08")
+    ).scalar_one()
+    assert finding.severity == "warning"
+
+
 def test_clean_batch_passes_and_regate_is_idempotent(db_session: Session) -> None:
     batch = generate_batch(3, seed=42, malformed_ratio=0.0)
     for m in batch:

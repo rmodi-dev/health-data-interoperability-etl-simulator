@@ -45,7 +45,7 @@ def _finding(
 
 
 def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
-    """Apply the seven rules; return drafts in rule order."""
+    """Apply the eight rules; return drafts in rule order."""
     findings: list[FindingDraft] = []
 
     if not staged.patient_identifier:
@@ -140,6 +140,20 @@ def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
                 staged.issued_at.isoformat(),
                 f"issued_at {staged.issued_at.isoformat()} precedes observed_at "
                 f"{staged.observed_at.isoformat()}; issue cannot precede observation.",
+            )
+        )
+    if staged.value_type == "NM" and staged.value_numeric is None and staged.value_text is not None:
+        findings.append(
+            _finding(
+                "DQ-08",
+                "Numeric (NM) observation parsed as a number",
+                "validity",
+                "warning",
+                "value_text",
+                staged.value_text,
+                f"OBX-2 declared NM but the value {staged.value_text!r} is not numeric; "
+                "it was kept as text so the observation is not lost, but the numeric "
+                "contract is unmet.",
             )
         )
     return findings
