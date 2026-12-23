@@ -66,6 +66,7 @@ write_files:
       # Memory budgets are enforced per container (compose mem_limit), not by
       # dedicated-Postgres overcommit accounting.
       vm.swappiness = 10
+
   - path: /etc/docker/daemon.json
     permissions: "0644"
     content: |
@@ -73,15 +74,30 @@ write_files:
         "log-driver": "json-file",
         "log-opts": { "max-size": "10m", "max-file": "3" }
       }
+
+  - path: /etc/systemd/network/10-docker-unmanaged.network
+    permissions: "0644"
+    content: |
+      # Docker owns these links. Without this, systemd-networkd deconfigures them:
+      # veths lose their "master br-*", bridges go NO-CARRIER/DOWN, and every
+      # host<->container path dies while the containers still report healthy.
+      [Match]
+      Name=docker0 br-* veth*
+
+      [Link]
+      Unmanaged=yes
+
   - path: /etc/ssh/sshd_config.d/50-lab-hardening.conf
     permissions: "0644"
     content: |
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin no
+
   - path: /etc/tailscale/authkey
     permissions: "0600"
     content: "__TS_AUTHKEY__"
+
   - path: /usr/local/sbin/lab-bootstrap.sh
     permissions: "0755"
     content: |
@@ -226,10 +242,16 @@ write_files:
       log "7/7 Firewall (SSH on LAN; everything else via tailnet; app ports will bind 127.0.0.1)"
       ufw default deny incoming
       ufw default allow outgoing
+      # Docker forwards through its bridges; a deny-routed policy silently kills
+      # container DNS, image builds and published ports. Loopback binds remain
+      # the access control (see compose.yaml).
+      ufw default allow routed
       ufw allow 22/tcp comment 'ssh-lan'
       ufw allow in on tailscale0 comment 'tailnet'
       ufw --force enable
       ufw status verbose
+      # ufw rebuilds its chains; Docker must re-insert its own afterwards.
+      systemctl restart docker
 
       log "Platform summary"
       docker --version

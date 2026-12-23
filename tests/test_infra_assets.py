@@ -88,3 +88,14 @@ def test_seed_bootstrap_waits_for_dns() -> None:
     raw = (INFRA / "seed" / "user-data.example.yaml").read_text(encoding="utf-8")
     assert "Wait for DNS" in raw
     assert "getent hosts" in raw
+
+
+def test_seed_keeps_docker_networking_intact() -> None:
+    """systemd-networkd must not own Docker's links, and ufw must allow forwarding."""
+    raw = (INFRA / "seed" / "user-data.example.yaml").read_text(encoding="utf-8")
+    assert "/etc/systemd/network/10-docker-unmanaged.network" in raw
+    assert "Name=docker0 br-* veth*" in raw
+    assert "Unmanaged=yes" in raw
+    assert "ufw default allow routed" in raw
+    # Docker's iptables chains must be re-inserted after ufw rebuilds its own.
+    assert raw.index("ufw --force enable") < raw.index("systemctl restart docker")
