@@ -1,4 +1,4 @@
-"""Unit tests for the six DQA rules and the value utilities (no database)."""
+"""Unit tests for the nine DQA rules and the value utilities (no database)."""
 
 import uuid
 from datetime import UTC, datetime
@@ -41,6 +41,7 @@ def _row(**overrides: object) -> StagedLabResult:
         ({"abnormal_flag": "H"}, "DQ-06"),
         ({"issued_at": datetime(2025, 1, 1, tzinfo=UTC)}, "DQ-07"),
         ({"value_type": "NM", "value_numeric": None, "value_text": "n/a"}, "DQ-08"),
+        ({"unit_code": None}, "DQ-09"),
     ],
 )
 def test_rule_fires(overrides: dict[str, object], rule: str) -> None:
@@ -107,3 +108,16 @@ def test_malformed_numeric_is_warning_and_st_text_is_clean() -> None:
     assert verdict(fell_back) == "passed"
     genuine_text = evaluate(_row(value_type="ST", value_numeric=None, value_text="see note"))
     assert all(f.rule_code != "DQ-08" for f in genuine_text)
+
+
+def test_numeric_plausibility_warns_on_missing_unit_or_range() -> None:
+    no_unit = evaluate(_row(unit_code=None))
+    (f1,) = [f for f in no_unit if f.rule_code == "DQ-09"]
+    assert f1.severity == "warning"
+    assert f1.dama_dimension == "completeness"
+    assert f1.field_name == "unit_code"
+    no_range = evaluate(_row(reference_range_text=None))
+    (f2,) = [f for f in no_range if f.rule_code == "DQ-09"]
+    assert f2.field_name == "reference_range_text"
+    assert verdict(no_range) == "passed"
+    assert all(f.rule_code != "DQ-09" for f in evaluate(_row()))

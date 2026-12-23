@@ -45,7 +45,7 @@ def _finding(
 
 
 def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
-    """Apply the eight rules; return drafts in rule order."""
+    """Apply the nine rules; return drafts in rule order."""
     findings: list[FindingDraft] = []
 
     if not staged.patient_identifier:
@@ -154,6 +154,22 @@ def evaluate(staged: StagedLabResult) -> list[FindingDraft]:
                 f"OBX-2 declared NM but the value {staged.value_text!r} is not numeric; "
                 "it was kept as text so the observation is not lost, but the numeric "
                 "contract is unmet.",
+            )
+        )
+    if staged.value_numeric is not None and (
+        not staged.unit_code or not staged.reference_range_text
+    ):
+        missing_field = "unit_code" if not staged.unit_code else "reference_range_text"
+        findings.append(
+            _finding(
+                "DQ-09",
+                "Numeric result carries a unit and a reference range",
+                "completeness",
+                "warning",
+                missing_field,
+                staged.unit_code if missing_field == "unit_code" else staged.reference_range_text,
+                "A numeric result needs a unit and a reference range to be interpreted "
+                "and flag-checked; the value is kept but its context is incomplete.",
             )
         )
     return findings
