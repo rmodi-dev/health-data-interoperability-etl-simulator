@@ -40,7 +40,12 @@ services:
       - hios-net
 
   mllp:
-    build: .
+    build:
+      context: .
+      # The lab uplink is IPv6-only; the default build bridge cannot resolve or
+      # route to PyPI. Host networking lets build RUN steps use the host's
+      # resolver and route (same as `docker build --network=host`).
+      network: host
     container_name: hios-mllp
     restart: unless-stopped
     environment:
