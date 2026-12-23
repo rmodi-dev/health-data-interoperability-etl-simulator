@@ -154,9 +154,15 @@ def parse_date(value: str) -> date | None:
 
 
 def _map_system(code_system: str) -> str:
+    """Normalise LN/LOINC to the LOINC URI; preserve everything else verbatim.
+
+    An absent or unknown system must stay absent/unknown so DQ-05 can detect it.
+    Rewriting it to LOINC here would launder an unmapped vocabulary straight
+    into the curated layer.
+    """
     if code_system in _LOINC_SYSTEMS:
         return LOINC_SYSTEM
-    return code_system or LOINC_SYSTEM
+    return code_system
 
 
 def _to_decimal(value: str) -> Decimal | None:
@@ -265,7 +271,7 @@ def parse_oru_r01(payload: str) -> list[StagedResultInput]:
                     or str(order.get("test_code", "")),
                     test_code_system=_map_system(_component(identifier, 2, comp_sep))
                     if _component(identifier, 2, comp_sep)
-                    else str(order.get("test_code_system", LOINC_SYSTEM)),
+                    else str(order.get("test_code_system", "")),
                     test_display=_component(identifier, 1, comp_sep) or order.get("test_display"),
                     value_numeric=value_numeric,
                     value_text=value_text,

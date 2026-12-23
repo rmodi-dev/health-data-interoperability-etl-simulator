@@ -153,3 +153,20 @@ def test_inverted_timestamps_quarantined_with_temporal_finding(db_session: Sessi
     assert finding.severity == "error"
     staged = db_session.execute(select(StagedLabResult)).scalar_one()
     assert staged.dqa_disposition == "quarantined"
+
+
+def test_absent_code_system_is_quarantined_by_dq_05(db_session: Session) -> None:
+    payload = (
+        "MSH|^~&|SYNTH_LIS|LAB|SYNTH_EMR|CLINIC|20260101000000||ORU^R01|DQ-SYS|P|2.5.1\r"
+        "PID|1||MRN-123^^^SYNTH^MR||SYNTHETIC^Test||19800101|M\r"
+        "OBR|1|ORD-1|FIL-1|718-7^Hemoglobin|||20260101000000\r"
+        "OBX|1|NM|718-7^Hemoglobin||13.5|g/dL|12.0-16.0|N|||F||||20260101010000\r"
+    )
+    _stage_payload(db_session, payload, "DQ-SYS")
+    summary = gate_pending(db_session)
+    assert summary["quarantined"] == 1
+    finding = db_session.execute(
+        select(DqaFinding).where(DqaFinding.rule_code == "DQ-05")
+    ).scalar_one()
+    assert finding.dama_dimension == "consistency"
+    assert finding.severity == "error"

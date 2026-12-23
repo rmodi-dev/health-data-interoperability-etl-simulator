@@ -182,3 +182,15 @@ def test_unknown_obx11_status_raises_parse_error() -> None:
     payload = VALID.replace("|||F||||", "|||Q||||")
     with pytest.raises(ValueError, match="unmapped OBX-11"):
         parse_oru_r01(payload)
+
+
+def test_absent_code_system_is_not_laundered_into_loinc() -> None:
+    payload = VALID.replace("718-7^Hemoglobin^LN", "718-7^Hemoglobin")
+    (r,) = parse_oru_r01(payload)
+    assert r.test_code_system == ""
+
+
+def test_unknown_code_system_is_preserved_verbatim() -> None:
+    payload = VALID.replace("^LN", "^LOCAL")
+    (r,) = parse_oru_r01(payload)
+    assert r.test_code_system == "LOCAL"
