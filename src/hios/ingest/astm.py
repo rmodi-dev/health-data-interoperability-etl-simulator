@@ -33,14 +33,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-# Reused so normalisation happens once for BOTH protocols, not once per protocol.
-from hios.ingest.hl7 import (
+# Shared, protocol-neutral contract and normalisers: neither wire parser owns them.
+from hios.ingest.normalise import (
     StagedResultInput,
-    _map_status,
-    _map_system,
-    _to_decimal,
+    map_status,
+    map_system,
     parse_date,
     parse_ts,
+    to_decimal,
 )
 
 ENQ = b"\x05"  # Enquiry
@@ -148,7 +148,7 @@ def parse_lis2a2(text: str) -> list[StagedResultInput]:
             set_id = _field(fields, 1) or str(len(results) + 1)
             test_id = _field(fields, 2)
             raw_value = _field(fields, 3)
-            value_numeric = _to_decimal(raw_value) if raw_value else None
+            value_numeric = to_decimal(raw_value) if raw_value else None
             results.append(
                 StagedResultInput(
                     source_locator=f"R-{set_id}",
@@ -160,14 +160,14 @@ def parse_lis2a2(text: str) -> list[StagedResultInput]:
                     filler_order_id=order.get("filler_order_id"),
                     specimen_identifier=order.get("specimen_identifier"),
                     test_code=_component(test_id, 3),
-                    test_code_system=_map_system(_component(test_id, 5)),
+                    test_code_system=map_system(_component(test_id, 5)),
                     test_display=_component(test_id, 4) or None,
                     value_numeric=value_numeric,
                     value_text=raw_value if raw_value and value_numeric is None else None,
                     unit_code=_field(fields, 4) or None,
                     reference_range_text=_field(fields, 5) or None,
                     abnormal_flag=_field(fields, 6) or None,
-                    result_status=_map_status(_field(fields, 8), f"R-{set_id}"),
+                    result_status=map_status(_field(fields, 8), f"R-{set_id}"),
                     observed_at=order.get("observed_at"),
                     issued_at=parse_ts(_field(fields, 12)),
                 )

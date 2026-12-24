@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from hios.db.models import IngestMessage, StagedLabResult
-from hios.ingest.hl7 import StagedResultInput
+from hios.ingest.normalise import StagedResultInput
 
 
 @dataclass(frozen=True, slots=True)
