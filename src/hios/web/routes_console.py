@@ -16,8 +16,10 @@ from hios.web.settings import WebSettings
 
 router = APIRouter(prefix="/console")
 
-# Health rows for tools a role cannot open are not shown to that role.
-_ADMIN_ONLY_CHECKS = frozenset({"prometheus"})
+# Health rows for operator tools are shown only to roles that can open them.
+# These minimums mirror routes_proxy: dagster is operator+, prometheus is admin.
+_TOOL_MIN_ROLE = {"dagster": "operator", "prometheus": "admin"}
+_ROLE_RANK = {"viewer": 0, "operator": 1, "admin": 2}
 
 
 def _factory(request: Request):
@@ -59,9 +61,13 @@ def _health_context(request: Request) -> dict:
         prometheus_url=web.prometheus_upstream_url,
     )
     user = current_user(request)
-    if user is None or user.role != "admin":
-        report["checks"] = [c for c in report["checks"] if c["name"] not in _ADMIN_ONLY_CHECKS]
-        report["all_ok"] = all(c["ok"] for c in report["checks"])
+    rank = _ROLE_RANK.get(user.role, -1) if user is not None else -1
+    report["checks"] = [
+        c
+        for c in report["checks"]
+        if c["name"] not in _TOOL_MIN_ROLE or rank >= _ROLE_RANK[_TOOL_MIN_ROLE[c["name"]]]
+    ]
+    report["all_ok"] = all(c["ok"] for c in report["checks"])
     return report
 
 

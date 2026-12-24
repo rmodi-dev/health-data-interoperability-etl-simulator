@@ -51,6 +51,20 @@ def admin_client(client: TestClient, pg_engine) -> Iterator[TestClient]:
         yield c
 
 
+@pytest.fixture
+def operator_client(client: TestClient, pg_engine) -> Iterator[TestClient]:
+    """Same probes as `client`, but an operator session: Dagster is operator+."""
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(
+            session, email="health-op@example.org", password="pw-ho", role="operator"
+        )
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as c:
+        c.cookies.set("hios_session", raw)
+        yield c
+
+
 def test_health_page_renders_checks(client: TestClient) -> None:
     r = client.get("/console/health")
     assert r.status_code == 200
@@ -71,9 +85,9 @@ def test_health_page_is_not_cached(client: TestClient) -> None:
     assert r.headers["cache-control"] == "no-store"
 
 
-def test_health_degraded_when_dagster_down(client: TestClient, monkeypatch) -> None:
+def test_health_degraded_when_dagster_down(operator_client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
-    r = client.get("/console/health")
+    r = operator_client.get("/console/health")
     assert r.status_code == 200
     assert "badge-failure" in r.text
     assert "connection refused" in r.text
@@ -103,8 +117,17 @@ def test_health_reports_prometheus(admin_client: TestClient, monkeypatch) -> Non
     assert "badge-failure" in frag.text
 
 
-def test_health_hides_admin_only_rows_from_viewers(client: TestClient) -> None:
+def test_health_hides_operator_tool_rows_from_viewers(client: TestClient) -> None:
     frag = client.get("/console/health/status")
     assert frag.status_code == 200
     assert "prometheus" not in frag.text
+    assert "dagster" not in frag.text
+    assert "mllp" in frag.text
+    assert "astm" in frag.text
+
+
+def test_health_scopes_tool_rows_for_operators(operator_client: TestClient) -> None:
+    frag = operator_client.get("/console/health/status")
+    assert frag.status_code == 200
     assert "dagster" in frag.text
+    assert "prometheus" not in frag.text
