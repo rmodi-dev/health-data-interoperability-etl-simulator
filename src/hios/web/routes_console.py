@@ -53,6 +53,7 @@ def _health_context(request: Request) -> dict:
         astm_host=settings.astm_host,
         astm_port=settings.astm_port,
         dagster_url=web.dagster_graphql_url,
+        prometheus_url=web.prometheus_upstream_url,
     )
 
 

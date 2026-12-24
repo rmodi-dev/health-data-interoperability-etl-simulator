@@ -15,6 +15,8 @@ pytestmark = pytest.mark.integration
 OK_MLLP = {"name": "mllp", "ok": True, "detail": "accepting connections at 127.0.0.1:2575"}
 OK_ASTM = {"name": "astm", "ok": True, "detail": "accepting connections at 127.0.0.1:2576"}
 DOWN_ASTM = {"name": "astm", "ok": False, "detail": "connection refused"}
+OK_PROM = {"name": "prometheus", "ok": True, "detail": "accepting connections at 127.0.0.1:9090"}
+DOWN_PROM = {"name": "prometheus", "ok": False, "detail": "connection refused"}
 OK_DAGSTER = {"name": "dagster", "ok": True, "detail": "GraphQL endpoint responding"}
 DOWN_DAGSTER = {"name": "dagster", "ok": False, "detail": "connection refused"}
 DOWN_MLLP = {"name": "mllp", "ok": False, "detail": "connection refused"}
@@ -25,6 +27,7 @@ def client(pg_engine, monkeypatch) -> Iterator[TestClient]:
     monkeypatch.setattr(health, "check_mllp", lambda *a, **k: OK_MLLP)
     monkeypatch.setattr(health, "check_astm", lambda *a, **k: OK_ASTM)
     monkeypatch.setattr(health, "check_dagster", lambda *a, **k: OK_DAGSTER)
+    monkeypatch.setattr(health, "check_prometheus", lambda *a, **k: OK_PROM)
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
         user = register_user(session, email="health@example.org", password="pw-h", role="viewer")
@@ -76,3 +79,11 @@ def test_health_reports_the_astm_listener(client: TestClient, monkeypatch) -> No
     assert frag.status_code == 200
     assert "badge-failure" in frag.text
     assert "connection refused" in frag.text
+
+
+def test_health_reports_prometheus(client: TestClient, monkeypatch) -> None:
+    assert "prometheus" in client.get("/console/health/status").text
+    monkeypatch.setattr(health, "check_prometheus", lambda *a, **k: DOWN_PROM)
+    frag = client.get("/console/health/status")
+    assert frag.status_code == 200
+    assert "badge-failure" in frag.text

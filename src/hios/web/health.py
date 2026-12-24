@@ -10,6 +10,7 @@ from __future__ import annotations
 import socket
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 from sqlalchemy import text
@@ -45,6 +46,14 @@ def check_astm(host: str, port: int, timeout: float = 2.0) -> dict[str, Any]:
     return _check_tcp("astm", host, port, timeout)
 
 
+def check_prometheus(url: str, timeout: float = 2.0) -> dict[str, Any]:
+    """Probe Prometheus by TCP at its configured upstream host and port."""
+    parts = urlsplit(url)
+    host = parts.hostname or "127.0.0.1"
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    return _check_tcp("prometheus", host, port, timeout)
+
+
 def parse_graphql_ping(payload: dict[str, Any]) -> dict[str, Any]:
     if (payload.get("data") or {}).get("__typename") == "Query":
         return {"name": "dagster", "ok": True, "detail": "GraphQL endpoint responding"}
@@ -71,12 +80,14 @@ def run_checks(
     astm_host: str,
     astm_port: int,
     dagster_url: str,
+    prometheus_url: str,
 ) -> dict[str, Any]:
     checks = [
         check_database(factory),
         check_mllp(mllp_host, mllp_port),
         check_astm(astm_host, astm_port),
         check_dagster(dagster_url),
+        check_prometheus(prometheus_url),
     ]
     return {
         "checks": checks,
