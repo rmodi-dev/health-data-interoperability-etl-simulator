@@ -71,6 +71,25 @@ def test_monitoring_services_are_memory_bounded() -> None:
     assert any(v.endswith(":ro") for v in prom["volumes"])
 
 
+def test_astm_service_reuses_the_image_and_waits_for_postgres() -> None:
+    compose = _compose()
+    astm = compose["services"]["astm"]
+    assert astm["image"] == "hios-mllp"
+    assert astm["depends_on"]["postgres"]["condition"] == "service_healthy"
+    assert astm["environment"]["POSTGRES_HOST"] == "postgres"
+    assert astm["environment"]["ASTM_PORT"] == 2576
+    assert "127.0.0.1:2576:2576" in astm["ports"]
+    assert astm["mem_limit"] == "256m"
+    assert "hios.ingest.astm_server" in astm["command"]
+
+
+def test_astm_listener_entrypoint_is_importable() -> None:
+    """The compose command names a real entry point, not a hoped-for one."""
+    from hios.ingest.astm_server import main
+
+    assert callable(main)
+
+
 def test_postgres_major_is_pinned_to_the_volume_format() -> None:
     """The pgdata volume holds a 17-format data directory.
 

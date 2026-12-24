@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     mllp_host: str = "127.0.0.1"
     mllp_port: int = 2575
 
+    # ASTM/LIS2-A2 has no standard TCP port; 2576 is a lab convention beside 2575.
+    astm_host: str = "127.0.0.1"
+    astm_port: int = 2576
+
     secret_key: SecretStr = SecretStr("")
 
     @property

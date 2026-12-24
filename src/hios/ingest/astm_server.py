@@ -26,8 +26,9 @@ import logging
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from hios.config import Settings
 from hios.db.repository import land_message, set_ingest_status, stage_result
-from hios.db.session import session_scope
+from hios.db.session import build_engine, build_session_factory, session_scope
 from hios.ingest.astm import (
     ACK,
     CR,
@@ -150,3 +151,21 @@ async def serve(
         host,
         port,
     )
+
+
+async def _main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    settings = Settings()
+    factory = build_session_factory(build_engine(settings))
+    server = await serve(factory, host=settings.astm_host, port=settings.astm_port)
+    async with server:
+        await server.serve_forever()
+
+
+def main() -> None:
+    """Entry point for `python -m hios.ingest.astm_server`."""
+    asyncio.run(_main())
+
+
+if __name__ == "__main__":
+    main()
