@@ -4,7 +4,7 @@ import pytest
 
 from hios.ingest.astm import AstmFramingError, parse_lis2a2, unwrap_frame, wrap_frame
 from hios.ingest.hl7 import parse_oru_r01
-from hios.replay import CASES, FIXTURES, load_fixture
+from hios.replay import CASES, FIXTURES, CaseOutcome, load_fixture, problems
 
 
 def test_every_case_fixture_exists_and_normalises_to_cr() -> None:
@@ -55,3 +55,18 @@ def test_bad_checksum_case_is_rejected_by_the_framing_layer() -> None:
     frame[-3] = ord("0") if frame[-3] != ord("0") else ord("1")
     with pytest.raises(AstmFramingError, match="checksum mismatch"):
         unwrap_frame(bytes(frame))
+
+
+def test_problems_is_empty_for_a_matching_outcome() -> None:
+    case = CASES[0]
+    outcome = CaseOutcome(case.name, "passed", (), True, 4)
+    assert problems(case, outcome) == ()
+
+
+def test_problems_flags_disposition_rules_and_missing_fhir() -> None:
+    case = CASES[0]
+    outcome = CaseOutcome(case.name, "quarantined", ("DQ-05",), True, 0)
+    found = problems(case, outcome)
+    assert any("disposition" in p for p in found)
+    assert any("rules" in p for p in found)
+    assert any("no FHIR resource" in p for p in found)

@@ -5,7 +5,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help env bootstrap hooks test test-unit lint format typecheck check build dist-check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish pipeline dagster-up dagster-down web web-up deps-audit
+.PHONY: help env bootstrap hooks test test-unit lint format typecheck check build dist-check db-up db-down db-logs db-shell db-clean db-migrate db-migrate-check db-history db-backup db-restore db-counts monitoring-up monitoring-down up down ps logs feed gate gate-all promote publish replay pipeline dagster-up dagster-down web web-up deps-audit
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -137,6 +137,9 @@ promote: ## Promote passed staged rows into the core layer
 
 publish: ## Project curated core rows to FHIR R4B resources
 	@uv run python -m hios.fhir
+
+replay: ## Replay the golden corpus and verify expected DQA/FHIR outcomes
+	@uv run python -m hios.replay
 
 pipeline: ## Run the refresh pipeline once, headless (gate -> promote -> publish)
 	@mkdir -p .dagster_home
