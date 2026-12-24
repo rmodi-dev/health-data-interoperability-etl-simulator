@@ -1,8 +1,11 @@
-"""Deterministic synthetic ORU^R01 generator (pure logic: no sockets, no DB).
+"""Deterministic synthetic wire fixtures: HL7 ORU^R01 and ASTM E1394.
 
-generate_batch(count, seed, malformed_ratio) reproduces byte-identical payloads
-for the same arguments. Malformed messages are labelled by kind so downstream
-DQA rules and evidence transcripts can attribute them explicitly.
+generate_batch() and generate_astm_batch() each reproduce byte-identical payloads
+for the same (count, seed, malformed_ratio). Malformed messages are labelled by
+kind so downstream DQA rules and evidence transcripts can attribute them
+explicitly. Both protocols share the analyte catalogue, value sampling and flag
+derivation; their batch scaffolding stays separate so each seeded corpus is
+independently stable.
 """
 
 from __future__ import annotations
@@ -17,6 +20,17 @@ PANEL_CODE = "58410-2"
 PANEL_DISPLAY = "CBC panel"
 
 MALFORMED_KINDS = ("bad_msh", "missing_pid", "non_numeric_nm", "bad_timestamp", "missing_obx")
+
+# ASTM record-level defects. No "bad_msh" analogue: this subset ignores H.
+# A corrupted E1381 checksum is a FRAME defect and cannot be expressed in an
+# unframed record payload; it lives in the golden-replay fixtures instead.
+ASTM_MALFORMED_KINDS = (
+    "missing_p",
+    "non_numeric_r",
+    "bad_timestamp",
+    "missing_r",
+    "unmapped_code",
+)
 
 
 @dataclass(frozen=True)
@@ -87,8 +101,9 @@ def abnormal_flag(value: Decimal, analyte: Analyte) -> str:
 class GeneratedMessage:
     control_id: str
     payload: str
-    kind: str  # "normal" or one of MALFORMED_KINDS
-    obx_count: int
+    kind: str  # "normal" or one of MALFORMED_KINDS / ASTM_MALFORMED_KINDS
+    obx_count: int  # result-record count: OBX on the HL7 path, R on the ASTM path
+    protocol: str = "hl7"  # "hl7" | "astm" — which wire encoding payload carries
 
 
 def _sample_value(rng: random.Random, a: Analyte) -> Decimal:
@@ -184,6 +199,81 @@ def generate_batch(
                 payload=payload,
                 kind=kind,
                 obx_count=sum(1 for s in segments if s.startswith("OBX|")),
+            )
+        )
+    return batch
+
+
+def generate_astm_batch(
+    count: int = 10, seed: int = 42, malformed_ratio: float = 0.1
+) -> list[GeneratedMessage]:
+    """Build `count` ASTM E1394 messages; exactly round(count*ratio) are malformed.
+
+    Shares the analyte catalogue, value sampling and flag derivation with the HL7
+    generator, so both corpora describe the same synthetic clinical domain. The
+    batch scaffolding is deliberately per-protocol: each seeded corpus stays
+    independently stable and the malformed kinds differ.
+    """
+    if count < 0:
+        raise ValueError("count must be >= 0")
+    if not 0.0 <= malformed_ratio <= 1.0:
+        raise ValueError("malformed_ratio must be within [0, 1]")
+    rng = random.Random(seed)
+    n_malformed = min(count, int(round(count * malformed_ratio)))
+    malformed_indices = set(rng.sample(range(count), n_malformed)) if n_malformed else set()
+
+    pool_size = max(1, count // 3)
+    patients = [
+        (
+            f"MRN-{rng.randint(100000, 999999)}",
+            f"Case{n:04d}",
+            f"{rng.randint(1950, 2005)}{rng.randint(1, 12):02d}{rng.randint(1, 28):02d}",
+            rng.choice("MF"),
+        )
+        for n in range(pool_size)
+    ]
+
+    batch: list[GeneratedMessage] = []
+    for i in range(count):
+        kind = rng.choice(ASTM_MALFORMED_KINDS) if i in malformed_indices else "normal"
+        mrn, given, birth, sex = patients[i % pool_size]
+        chosen = rng.sample(list(ANALYTES), rng.randint(1, 3))
+        observed = BASE_TIME + timedelta(minutes=7 * i)
+        issued = observed + timedelta(hours=1)
+        control_id = f"ASTM-{seed:06d}-{i:05d}"
+
+        header = "H|\\^&|||SYNTH_LIS|||||||P|1"
+        patient = f"P|1||{mrn}||SYNTHETIC^{given}||{birth}|{sex}"
+        order = f"O|1|SPM-{control_id}||^^^{PANEL_CODE}^{PANEL_DISPLAY}^LN|||{_ts(observed)}"
+        if kind == "bad_timestamp":
+            order = order.replace(f"|||{_ts(observed)}", "|||not-a-date")
+
+        result_records = []
+        for j, a in enumerate(chosen, start=1):
+            value = _sample_value(rng, a)
+            shown = "n/a" if kind == "non_numeric_r" and j == 1 else str(value)
+            system = "" if kind == "unmapped_code" else "^LN"
+            result_records.append(
+                f"R|{j}|^^^{a.code}^{a.display}{system}|{shown}|{a.unit}"
+                f"|{a.low}-{a.high}|{abnormal_flag(value, a)}||F||||{_ts(issued)}"
+            )
+
+        records = [header]
+        if kind != "missing_p":
+            records.append(patient)
+        records.append(order)
+        if kind != "missing_r":
+            records.extend(result_records)
+        records.append("L|1|N")
+
+        payload = "\r".join(records) + "\r"
+        batch.append(
+            GeneratedMessage(
+                control_id=control_id,
+                payload=payload,
+                kind=kind,
+                obx_count=sum(1 for r in records if r.startswith("R|")),
+                protocol="astm",
             )
         )
     return batch
