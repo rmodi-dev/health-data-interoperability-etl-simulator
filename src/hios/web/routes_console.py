@@ -60,7 +60,8 @@ def dashboard(request: Request):
         return login_redirect(request)
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
-    return render(request, "console/dashboard.html", counts=counts)
+        channels = queries.channel_counts(session)
+    return render(request, "console/dashboard.html", counts=counts, channels=channels)
 
 
 @router.get("/summary")
@@ -70,7 +71,14 @@ def summary(request: Request):
     with session_scope(_factory(request)) as session:
         counts = queries.layer_counts(session)
         severities = queries.severity_counts(session)
-    return render(request, "console/summary.html", counts=counts, severities=severities)
+        channels = queries.channel_counts(session)
+    return render(
+        request,
+        "console/summary.html",
+        counts=counts,
+        severities=severities,
+        channels=channels,
+    )
 
 
 @router.get("/health")

@@ -10,3 +10,8 @@
   {% for s in severities %}<span class="pill pill-{{ s.severity }}">{{ s.severity }}: {{ s.count }}</span>{% endfor %}
 </div>
 {% endif %}
+{% if channels %}
+<div class="pills">
+  {% for c in channels %}<span class="pill">{{ c.channel }}: {{ c.count }}</span>{% endfor %}
+</div>
+{% endif %}

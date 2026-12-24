@@ -32,6 +32,16 @@ def layer_counts(session: Session) -> dict[str, int]:
     }
 
 
+def channel_counts(session: Session) -> list[dict[str, object]]:
+    """Landed messages per ingest channel, so both wire protocols are visible."""
+    rows = session.execute(
+        select(IngestMessage.channel, func.count())
+        .group_by(IngestMessage.channel)
+        .order_by(IngestMessage.channel)
+    ).all()
+    return [{"channel": channel, "count": count} for channel, count in rows]
+
+
 def severity_counts(session: Session) -> list[dict[str, object]]:
     rows = session.execute(
         select(DqaFinding.severity, func.count()).group_by(DqaFinding.severity)

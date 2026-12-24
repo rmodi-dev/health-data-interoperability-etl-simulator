@@ -14,6 +14,7 @@ from hios.db.session import build_session_factory, session_scope
 from hios.dq.gate import gate_pending
 from hios.fhir.r4b import publish_core
 from hios.ingest.hl7 import parse_oru_r01
+from hios.simulator.generator import generate_astm_batch
 from hios.web.app import create_app
 
 pytestmark = pytest.mark.integration
@@ -99,3 +100,21 @@ def test_fhir_browse_and_detail(seeded) -> None:
 def test_lineage_404_for_unknown(seeded) -> None:
     client, _ = seeded
     assert client.get("/console/results/00000000-0000-0000-0000-000000000000").status_code == 404
+
+
+def test_summary_reports_both_ingest_channels(seeded, pg_engine) -> None:
+    client, _ = seeded
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        land_message(
+            session,
+            channel="lis2a2",
+            source_system="SYNTH_LIS",
+            external_control_id="CON-ASTM-1",
+            payload=generate_astm_batch(1, seed=7, malformed_ratio=0.0)[0].payload,
+        )
+    frag = client.get("/console/summary")
+    assert frag.status_code == 200
+    assert "hl7_mllp" in frag.text
+    assert "lis2a2" in frag.text
+    assert "hl7_mllp" in client.get("/console").text
