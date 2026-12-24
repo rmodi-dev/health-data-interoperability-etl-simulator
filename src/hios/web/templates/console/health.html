@@ -2,7 +2,7 @@
 {% block title %}Health · HIOS{% endblock %}
 {% block content %}
 <h1>System health</h1>
-<p>Live probes against the database, the MLLP and ASTM listeners, Dagster and Prometheus. Refreshes every 10 seconds.</p>
+<p>Live probes against the database, the MLLP and ASTM listeners, Dagster and Prometheus. Rows are scoped to the tools your role can open. Refreshes every 10 seconds.</p>
 <div id="health-status" hx-get="/console/health/status" hx-trigger="every 10s" hx-swap="innerHTML">
   {% include "console/health_status.html" %}
 </div>

@@ -16,6 +16,9 @@ from hios.web.settings import WebSettings
 
 router = APIRouter(prefix="/console")
 
+# Health rows for tools a role cannot open are not shown to that role.
+_ADMIN_ONLY_CHECKS = frozenset({"prometheus"})
+
 
 def _factory(request: Request):
     return session_factory(request)
@@ -46,7 +49,7 @@ def _run_context(run_id: str) -> dict:
 def _health_context(request: Request) -> dict:
     settings = Settings()
     web = WebSettings()
-    return health.run_checks(
+    report = health.run_checks(
         _factory(request),
         mllp_host=settings.mllp_host,
         mllp_port=settings.mllp_port,
@@ -55,6 +58,11 @@ def _health_context(request: Request) -> dict:
         dagster_url=web.dagster_graphql_url,
         prometheus_url=web.prometheus_upstream_url,
     )
+    user = current_user(request)
+    if user is None or user.role != "admin":
+        report["checks"] = [c for c in report["checks"] if c["name"] not in _ADMIN_ONLY_CHECKS]
+        report["all_ok"] = all(c["ok"] for c in report["checks"])
+    return report
 
 
 @router.get("")

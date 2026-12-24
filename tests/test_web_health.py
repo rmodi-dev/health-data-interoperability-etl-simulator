@@ -37,6 +37,20 @@ def client(pg_engine, monkeypatch) -> Iterator[TestClient]:
         yield c
 
 
+@pytest.fixture
+def admin_client(client: TestClient, pg_engine) -> Iterator[TestClient]:
+    """Same probes as `client`, but an admin session: Prometheus is admin-only."""
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(
+            session, email="health-admin@example.org", password="pw-ha", role="admin"
+        )
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as c:
+        c.cookies.set("hios_session", raw)
+        yield c
+
+
 def test_health_page_renders_checks(client: TestClient) -> None:
     r = client.get("/console/health")
     assert r.status_code == 200
@@ -81,9 +95,16 @@ def test_health_reports_the_astm_listener(client: TestClient, monkeypatch) -> No
     assert "connection refused" in frag.text
 
 
-def test_health_reports_prometheus(client: TestClient, monkeypatch) -> None:
-    assert "prometheus" in client.get("/console/health/status").text
+def test_health_reports_prometheus(admin_client: TestClient, monkeypatch) -> None:
+    assert "prometheus" in admin_client.get("/console/health/status").text
     monkeypatch.setattr(health, "check_prometheus", lambda *a, **k: DOWN_PROM)
-    frag = client.get("/console/health/status")
+    frag = admin_client.get("/console/health/status")
     assert frag.status_code == 200
     assert "badge-failure" in frag.text
+
+
+def test_health_hides_admin_only_rows_from_viewers(client: TestClient) -> None:
+    frag = client.get("/console/health/status")
+    assert frag.status_code == 200
+    assert "prometheus" not in frag.text
+    assert "dagster" in frag.text
