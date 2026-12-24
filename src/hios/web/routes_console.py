@@ -50,6 +50,8 @@ def _health_context(request: Request) -> dict:
         _factory(request),
         mllp_host=settings.mllp_host,
         mllp_port=settings.mllp_port,
+        astm_host=settings.astm_host,
+        astm_port=settings.astm_port,
         dagster_url=web.dagster_graphql_url,
     )
 

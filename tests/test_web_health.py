@@ -13,6 +13,8 @@ from hios.web.app import create_app
 pytestmark = pytest.mark.integration
 
 OK_MLLP = {"name": "mllp", "ok": True, "detail": "accepting connections at 127.0.0.1:2575"}
+OK_ASTM = {"name": "astm", "ok": True, "detail": "accepting connections at 127.0.0.1:2576"}
+DOWN_ASTM = {"name": "astm", "ok": False, "detail": "connection refused"}
 OK_DAGSTER = {"name": "dagster", "ok": True, "detail": "GraphQL endpoint responding"}
 DOWN_DAGSTER = {"name": "dagster", "ok": False, "detail": "connection refused"}
 DOWN_MLLP = {"name": "mllp", "ok": False, "detail": "connection refused"}
@@ -21,6 +23,7 @@ DOWN_MLLP = {"name": "mllp", "ok": False, "detail": "connection refused"}
 @pytest.fixture
 def client(pg_engine, monkeypatch) -> Iterator[TestClient]:
     monkeypatch.setattr(health, "check_mllp", lambda *a, **k: OK_MLLP)
+    monkeypatch.setattr(health, "check_astm", lambda *a, **k: OK_ASTM)
     monkeypatch.setattr(health, "check_dagster", lambda *a, **k: OK_DAGSTER)
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
@@ -64,3 +67,12 @@ def test_health_degraded_when_mllp_down(client: TestClient, monkeypatch) -> None
     r = client.get("/console/health/status")
     assert r.status_code == 200
     assert "down" in r.text
+
+
+def test_health_reports_the_astm_listener(client: TestClient, monkeypatch) -> None:
+    assert "astm" in client.get("/console/health/status").text
+    monkeypatch.setattr(health, "check_astm", lambda *a, **k: DOWN_ASTM)
+    frag = client.get("/console/health/status")
+    assert frag.status_code == 200
+    assert "badge-failure" in frag.text
+    assert "connection refused" in frag.text

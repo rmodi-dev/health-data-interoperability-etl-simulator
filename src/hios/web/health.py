@@ -27,13 +27,22 @@ def check_database(factory: sessionmaker[Session]) -> dict[str, Any]:
         return {"name": "database", "ok": False, "detail": str(exc)}
 
 
-def check_mllp(host: str, port: int, timeout: float = 2.0) -> dict[str, Any]:
+def _check_tcp(name: str, host: str, port: int, timeout: float) -> dict[str, Any]:
+    """One TCP reachability probe, shared by every listener check."""
     try:
         with socket.create_connection((host, port), timeout=timeout):
             pass
-        return {"name": "mllp", "ok": True, "detail": f"accepting connections at {host}:{port}"}
+        return {"name": name, "ok": True, "detail": f"accepting connections at {host}:{port}"}
     except OSError as exc:
-        return {"name": "mllp", "ok": False, "detail": str(exc)}
+        return {"name": name, "ok": False, "detail": str(exc)}
+
+
+def check_mllp(host: str, port: int, timeout: float = 2.0) -> dict[str, Any]:
+    return _check_tcp("mllp", host, port, timeout)
+
+
+def check_astm(host: str, port: int, timeout: float = 2.0) -> dict[str, Any]:
+    return _check_tcp("astm", host, port, timeout)
 
 
 def parse_graphql_ping(payload: dict[str, Any]) -> dict[str, Any]:
@@ -59,11 +68,14 @@ def run_checks(
     *,
     mllp_host: str,
     mllp_port: int,
+    astm_host: str,
+    astm_port: int,
     dagster_url: str,
 ) -> dict[str, Any]:
     checks = [
         check_database(factory),
         check_mllp(mllp_host, mllp_port),
+        check_astm(astm_host, astm_port),
         check_dagster(dagster_url),
     ]
     return {
