@@ -8,6 +8,7 @@ import pytest
 from hios.ingest.astm import (
     AstmFramingError,
     checksum,
+    parse_header,
     parse_lis2a2,
     split_frames,
     unwrap_frame,
@@ -15,7 +16,7 @@ from hios.ingest.astm import (
 )
 
 MESSAGE = (
-    "H|\\^&|||SYNTH_LIS|||||||P|1\r"
+    "H|\\^&||ASTM-TEST-1|SYNTH_LIS|||||||P|1\r"
     "P|1||MRN-123||SYNTHETIC^Test||19800101|M\r"
     "O|1|SPM-1||^^^718-7^Hemoglobin^LN|||20260101000000\r"
     "R|1|^^^718-7^Hemoglobin^LN|13.5|g/dL|12.0-16.0|N||F||||20260101010000\r"
@@ -82,3 +83,16 @@ def test_absent_coding_system_stays_absent_for_dq_05() -> None:
 def test_unknown_result_status_raises_a_controlled_error() -> None:
     with pytest.raises(ValueError, match="unmapped OBX-11"):
         parse_lis2a2(MESSAGE.replace("|N||F|", "|N||Q|"))
+
+
+def test_header_exposes_control_id_and_sender() -> None:
+    header = parse_header(MESSAGE)
+    assert header.control_id == "ASTM-TEST-1"
+    assert header.sender == "SYNTH_LIS"
+
+
+def test_header_without_control_id_or_h_record_is_rejected() -> None:
+    with pytest.raises(AstmFramingError, match="no message control id"):
+        parse_header(MESSAGE.replace("|ASTM-TEST-1|", "||"))
+    with pytest.raises(AstmFramingError, match="no H record"):
+        parse_header(MESSAGE.split("\r", 1)[1])

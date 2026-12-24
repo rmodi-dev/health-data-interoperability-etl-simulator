@@ -31,6 +31,7 @@ Synthetic data only.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 # Shared, protocol-neutral contract and normalisers: neither wire parser owns them.
@@ -103,6 +104,31 @@ def split_frames(buffer: bytes) -> Iterator[str]:
             break
         yield unwrap_frame(STX + remainder[: end + 2])
         buffer = remainder[end + 2 :]
+
+
+@dataclass(frozen=True)
+class AstmHeader:
+    """H-record identity under the declared subset: H-3 control id, H-4 sender."""
+
+    control_id: str
+    sender: str
+
+
+def parse_header(text: str) -> AstmHeader:
+    """Read the H record's message control id and sender.
+
+    Raises AstmFramingError when there is no H record or no control id: the ingest
+    natural key (channel, source_system, external_control_id) cannot be built
+    without it.
+    """
+    for record in text.split("\r"):
+        if record.startswith("H|"):
+            fields = record.split("|")
+            control_id = _field(fields, 3)
+            if not control_id:
+                raise AstmFramingError("H record carries no message control id (H-3)")
+            return AstmHeader(control_id=control_id, sender=_field(fields, 4))
+    raise AstmFramingError("message carries no H record")
 
 
 def _field(fields: list[str], number: int) -> str:

@@ -242,7 +242,7 @@ def generate_astm_batch(
         issued = observed + timedelta(hours=1)
         control_id = f"ASTM-{seed:06d}-{i:05d}"
 
-        header = "H|\\^&|||SYNTH_LIS|||||||P|1"
+        header = f"H|\\^&||{control_id}|SYNTH_LIS|||||||P|1"
         patient = f"P|1||{mrn}||SYNTHETIC^{given}||{birth}|{sex}"
         order = f"O|1|SPM-{control_id}||^^^{PANEL_CODE}^{PANEL_DISPLAY}^LN|||{_ts(observed)}"
         if kind == "bad_timestamp":
