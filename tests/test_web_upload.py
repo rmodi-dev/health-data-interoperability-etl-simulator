@@ -6,6 +6,8 @@ catch event-loop misuse (asyncio.run inside a running loop).
 """
 
 import asyncio
+import json
+import re
 import threading
 from collections.abc import Iterator
 
@@ -325,3 +327,12 @@ def test_unknown_protocol_is_rejected(up_client: TestClient) -> None:
     )
     assert r.status_code == 422
     assert "protocol" in r.text
+
+
+def test_upload_page_opts_into_swapping_error_fragments(up_client: TestClient) -> None:
+    """htmx 2 does not swap 4xx by default, so an error fragment would be invisible."""
+    page = up_client.get("/console/upload").text
+    match = re.search(r"name=\"htmx-config\" content='([^']+)'", page)
+    assert match, "upload page must carry an htmx-config meta tag"
+    entries = json.loads(match.group(1))["responseHandling"]
+    assert any(e["code"] == "[45].." and e["swap"] is True for e in entries)
