@@ -157,7 +157,8 @@ def test_unreachable_tool_offers_an_alert_instead_of_navigating(
     assert 'target="_blank"' in prometheus.group(0)
 
 
-def test_tool_alert_is_dismissible(admin_client: TestClient) -> None:
+def test_tool_alert_is_dismissible(admin_client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
     alert = admin_client.get("/console/tools/dagster/alert")
     assert alert.status_code == 200
     assert 'class="error"' in alert.text
@@ -165,6 +166,17 @@ def test_tool_alert_is_dismissible(admin_client: TestClient) -> None:
     cleared = admin_client.get("/console/tools/alert/clear")
     assert cleared.status_code == 200
     assert cleared.text == ""
+
+
+def test_tool_alert_clears_itself_once_the_tool_recovers(
+    admin_client: TestClient, monkeypatch
+) -> None:
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
+    assert 'class="error"' in admin_client.get("/console/tools/dagster/alert").text
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: OK_DAGSTER)
+    recovered = admin_client.get("/console/tools/dagster/alert")
+    assert recovered.status_code == 200
+    assert recovered.text == ""
 
 
 def test_viewer_gets_no_tool_links(client: TestClient) -> None:

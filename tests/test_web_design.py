@@ -128,6 +128,15 @@ def test_mixed_tool_states_scope_the_new_tab_attribute_per_tool() -> None:
     assert 'target="_blank"' in prometheus.group(0)
 
 
+def test_tool_alert_polls_itself_so_recovery_clears_it() -> None:
+    html = _render("console/tool_alert.html", label="Dagster UI", key="dagster")
+    tag = re.search(r"<p\b[^>]*>", html)
+    assert tag is not None
+    assert 'hx-get="/console/tools/dagster/alert"' in tag.group(0)
+    assert 'hx-trigger="every 5s"' in tag.group(0)
+    assert 'hx-swap="outerHTML"' in tag.group(0)
+
+
 def test_runs_dagster_link_opens_in_new_tab() -> None:
     html = _render(
         "console/runs.html",

@@ -208,14 +208,17 @@ def fhir_detail(request: Request, rtype: str, logical_id: str):
 _TOOL_LABELS = {"dagster": "Dagster UI", "prometheus": "Prometheus"}
 
 
+def _probe_tool(key: str) -> dict[str, object]:
+    """One live probe for a single operator tool."""
+    web = WebSettings()
+    if key == "dagster":
+        return health.check_dagster(web.dagster_graphql_url)
+    return health.check_prometheus(web.prometheus_upstream_url)
+
+
 def _tool_status(request: Request) -> list[dict[str, object]]:
     """Probe only the tools this role may open; a viewer triggers no probes."""
     links = tool_links(current_user(request))
-    web = WebSettings()
-    probes = {
-        "dagster": lambda: health.check_dagster(web.dagster_graphql_url),
-        "prometheus": lambda: health.check_prometheus(web.prometheus_upstream_url),
-    }
     tools: list[dict[str, object]] = []
     for key, url in links.items():
         if not url:
@@ -225,7 +228,7 @@ def _tool_status(request: Request) -> list[dict[str, object]]:
                 "key": key,
                 "label": _TOOL_LABELS[key],
                 "url": url,
-                "ok": probes[key]()["ok"],
+                "ok": _probe_tool(key)["ok"],
             }
         )
     return tools
@@ -253,4 +256,7 @@ def tool_alert(request: Request, key: str):
         return login_redirect(request)
     if key not in _TOOL_LABELS:
         raise HTTPException(status_code=404, detail="unknown tool")
+    if _probe_tool(key)["ok"]:
+        # Empty 200 under outerHTML removes the alert and stops its poll.
+        return Response(content="", status_code=200)
     return render(request, "console/tool_alert.html", label=_TOOL_LABELS[key], key=key)
