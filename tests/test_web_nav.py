@@ -189,6 +189,13 @@ def test_sidebar_loads_tool_links_and_reserves_an_alert_region() -> None:
     assert html.index('id="tool-alert"') > html.index("<main>")
 
 
+def test_nav_and_alert_share_one_tool_state_cadence() -> None:
+    """Two cadences would let the nav and the alert disagree about a tool."""
+    assert 'hx-trigger="load, every 5s"' in _sidebar(_render())
+    alert = (TEMPLATES / "console" / "tool_alert.html").read_text(encoding="utf-8")
+    assert 'hx-trigger="every 5s"' in alert
+
+
 def test_tool_alert_region_is_a_bottom_banner_hidden_when_empty() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
     region = css.split("#tool-alert {")[1].split("}")[0]
