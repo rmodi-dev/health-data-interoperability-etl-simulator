@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ label }} unreachable · HIOS{% endblock %}
+{% block content %}
+<h1>{{ label }} is not reachable</h1>
+<p class="error" role="alert">upstream unreachable: {{ detail }}</p>
+<p>Start it on the lab VM with <code>{{ remedy }}</code>, then check <a href="/console/health">System health</a>.</p>
+<p><a href="/console">Back to the dashboard</a></p>
+{% endblock %}

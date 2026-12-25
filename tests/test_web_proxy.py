@@ -128,6 +128,23 @@ def test_proxied_page_carries_the_signout_listener(
     assert r.headers["content-length"] == str(len(r.content))
 
 
+@pytest.mark.integration
+def test_dead_upstream_returns_a_usable_page_not_bare_text(
+    proxy_client: TestClient, pg_engine, monkeypatch
+) -> None:
+    def _refuse(*a: object, **k: object) -> SimpleNamespace:
+        raise OSError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(routes_proxy, "_send", _refuse)
+    _sign_in(proxy_client, pg_engine, "operator", "pd@example.org")
+    r = proxy_client.get("/dagster/")
+    assert r.status_code == 502
+    assert "upstream unreachable" in r.text
+    assert "make dagster-up" in r.text
+    assert 'href="/console"' in r.text
+    assert 'id="theme-toggle"' in r.text
+
+
 def test_signout_listener_carries_the_upstream_csp_nonce() -> None:
     """Dagster's CSP uses strict-dynamic, so an injected script needs the nonce."""
     html = b"<html><head><title>t</title></head><body>x</body></html>"

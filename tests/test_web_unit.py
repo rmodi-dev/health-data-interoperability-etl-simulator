@@ -139,13 +139,12 @@ def test_tool_links_are_role_gated_and_no_ssh_hint_remains() -> None:
     disturb the module's import block.
     """
     from hios.auth.models import AppUser
-    from hios.web.deps import tool_links
-    from hios.web.routes_console import _TOOL_LABELS
+    from hios.web.deps import TOOL_LABELS, tool_links
 
     def render_for(role: str | None) -> str:
         links = tool_links(None if role is None else AppUser(role=role))
         tools = [
-            {"key": key, "label": _TOOL_LABELS[key], "url": url, "ok": True}
+            {"key": key, "label": TOOL_LABELS[key], "url": url, "ok": True}
             for key, url in links.items()
             if url
         ]

@@ -48,6 +48,10 @@ def tool_links(user: AppUser | None) -> dict[str, str]:
     }
 
 
+TOOL_LABELS = {"dagster": "Dagster UI", "prometheus": "Prometheus"}
+TOOL_REMEDY = {"dagster": "make dagster-up", "prometheus": "make up"}
+
+
 def nav_key(path: str) -> str:
     """Which header nav item is current for this path ("" = none).
 

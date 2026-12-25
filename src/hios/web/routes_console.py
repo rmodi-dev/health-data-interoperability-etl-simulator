@@ -10,7 +10,15 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from hios.config import Settings
 from hios.db.session import session_scope
 from hios.web import dagster, health, queries
-from hios.web.deps import current_user, login_redirect, render, session_factory, tool_links
+from hios.web.deps import (
+    TOOL_LABELS,
+    TOOL_REMEDY,
+    current_user,
+    login_redirect,
+    render,
+    session_factory,
+    tool_links,
+)
 from hios.web.runs import fetch_runs
 from hios.web.settings import WebSettings
 
@@ -205,8 +213,8 @@ def fhir_detail(request: Request, rtype: str, logical_id: str):
     )
 
 
-_TOOL_LABELS = {"dagster": "Dagster UI", "prometheus": "Prometheus"}
-_TOOL_REMEDY = {"dagster": "make dagster-up", "prometheus": "make up"}
+_TOOL_LABELS = TOOL_LABELS
+_TOOL_REMEDY = TOOL_REMEDY
 
 
 def _probe_tool(key: str) -> dict[str, object]:

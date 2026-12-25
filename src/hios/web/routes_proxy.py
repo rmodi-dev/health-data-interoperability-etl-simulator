@@ -26,7 +26,15 @@ from starlette.concurrency import run_in_threadpool
 
 from hios.auth.service import record_audit, resolve_session
 from hios.db.session import build_engine, build_session_factory, session_scope
-from hios.web.deps import SESSION_COOKIE, is_loopback_url, require_role, session_factory
+from hios.web.deps import (
+    SESSION_COOKIE,
+    TOOL_LABELS,
+    TOOL_REMEDY,
+    is_loopback_url,
+    render,
+    require_role,
+    session_factory,
+)
 from hios.web.settings import WebSettings
 
 log = logging.getLogger(__name__)
@@ -90,7 +98,7 @@ def _send(method: str, url: str, body: bytes, headers: dict[str, str]) -> Any:
         return client.request(method, url, content=body, headers=headers, follow_redirects=False)
 
 
-async def _forward(request: Request, base: str, minimum: str) -> Response:
+async def _forward(request: Request, base: str, minimum: str, key: str) -> Response:
     user = require_role(request, minimum)
     target = _upstream(base)
     body = await request.body()
@@ -101,7 +109,16 @@ async def _forward(request: Request, base: str, minimum: str) -> Response:
     try:
         upstream = await run_in_threadpool(_send, request.method, url, body, headers)
     except Exception as exc:  # noqa: BLE001 - a dead upstream is a 502, not a traceback
-        return Response(content=f"upstream unreachable: {exc}", status_code=502)
+        # A race between the nav probe and the click can still land here. Give the
+        # operator console chrome, the remedy and a way back, not bare text.
+        return render(
+            request,
+            "console/tool_unreachable.html",
+            status_code=502,
+            label=TOOL_LABELS[key],
+            remedy=TOOL_REMEDY[key],
+            detail=str(exc),
+        )
     out = {k: v for k, v in upstream.headers.items() if k.lower() not in _DROP_RESPONSE}
     location = out.get("location")
     if location and location.startswith(target):
@@ -125,7 +142,7 @@ async def _forward(request: Request, base: str, minimum: str) -> Response:
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
 )
 async def dagster_http(request: Request, path: str) -> Response:
-    return await _forward(request, WebSettings().dagster_upstream_url, "operator")
+    return await _forward(request, WebSettings().dagster_upstream_url, "operator", "dagster")
 
 
 @router.api_route(
@@ -133,7 +150,7 @@ async def dagster_http(request: Request, path: str) -> Response:
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
 )
 async def prometheus_http(request: Request, path: str) -> Response:
-    return await _forward(request, WebSettings().prometheus_upstream_url, "admin")
+    return await _forward(request, WebSettings().prometheus_upstream_url, "admin", "prometheus")
 
 
 async def _pump_client(client: WebSocket, upstream: Any) -> None:

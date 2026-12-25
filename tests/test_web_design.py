@@ -128,6 +128,19 @@ def test_mixed_tool_states_scope_the_new_tab_attribute_per_tool() -> None:
     assert 'target="_blank"' in prometheus.group(0)
 
 
+def test_unreachable_page_gives_chrome_remedy_and_a_way_back() -> None:
+    html = _render(
+        "console/tool_unreachable.html",
+        label="Dagster UI",
+        remedy="make dagster-up",
+        detail="[Errno 111] Connection refused",
+    )
+    assert "upstream unreachable: [Errno 111] Connection refused" in html
+    assert "make dagster-up" in html
+    assert 'href="/console"' in html
+    assert 'id="theme-toggle"' in html
+
+
 def test_each_tool_alert_names_only_its_own_remedy() -> None:
     for key, label, own, other in (
         ("dagster", "Dagster UI", "make dagster-up", "make up"),
