@@ -189,6 +189,15 @@ def test_sidebar_loads_tool_links_and_reserves_an_alert_region() -> None:
     assert html.index('id="tool-alert"') > html.index("<main>")
 
 
+def test_tool_alert_region_is_a_bottom_banner_hidden_when_empty() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    region = css.split("#tool-alert {")[1].split("}")[0]
+    assert "position: fixed" in region
+    assert "bottom: 0" in region
+    assert "#tool-alert:empty { display: none; }" in css
+    assert '<div id="tool-alert"></div>' in _render()
+
+
 def test_tool_links_wrapper_is_not_a_flex_item() -> None:
     css = STYLESHEET.read_text(encoding="utf-8")
     rule = css.split("#tool-links {")[1].split("}")[0]
