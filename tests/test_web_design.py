@@ -128,6 +128,16 @@ def test_mixed_tool_states_scope_the_new_tab_attribute_per_tool() -> None:
     assert 'target="_blank"' in prometheus.group(0)
 
 
+def test_each_tool_alert_names_only_its_own_remedy() -> None:
+    for key, label, own, other in (
+        ("dagster", "Dagster UI", "make dagster-up", "make up"),
+        ("prometheus", "Prometheus", "make up", "make dagster-up"),
+    ):
+        html = _render("console/tool_alert.html", label=label, key=key, remedy=own)
+        assert own in html
+        assert other not in html
+
+
 def test_tool_alert_polls_itself_so_recovery_clears_it() -> None:
     html = _render("console/tool_alert.html", label="Dagster UI", key="dagster")
     tag = re.search(r"<p\b[^>]*>", html)

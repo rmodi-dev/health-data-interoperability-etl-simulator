@@ -206,6 +206,7 @@ def fhir_detail(request: Request, rtype: str, logical_id: str):
 
 
 _TOOL_LABELS = {"dagster": "Dagster UI", "prometheus": "Prometheus"}
+_TOOL_REMEDY = {"dagster": "make dagster-up", "prometheus": "make up"}
 
 
 def _probe_tool(key: str) -> dict[str, object]:
@@ -259,4 +260,10 @@ def tool_alert(request: Request, key: str):
     if _probe_tool(key)["ok"]:
         # Empty 200 under outerHTML removes the alert and stops its poll.
         return Response(content="", status_code=200)
-    return render(request, "console/tool_alert.html", label=_TOOL_LABELS[key], key=key)
+    return render(
+        request,
+        "console/tool_alert.html",
+        label=_TOOL_LABELS[key],
+        key=key,
+        remedy=_TOOL_REMEDY[key],
+    )
