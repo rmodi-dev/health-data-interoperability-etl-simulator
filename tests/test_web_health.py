@@ -1,5 +1,6 @@
 """Acceptance tests: the health page and its polling fragment."""
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -147,8 +148,13 @@ def test_unreachable_tool_offers_an_alert_instead_of_navigating(
     monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
     frag = admin_client.get("/console/tools")
     assert frag.status_code == 200
-    assert 'hx-get="/console/tools/dagster/alert"' in frag.text
-    assert 'target="_blank"' not in frag.text.split("Prometheus")[0]
+    dagster = re.search(r'<a href="/dagster"[^>]*>', frag.text)
+    assert dagster is not None
+    assert 'hx-get="/console/tools/dagster/alert"' in dagster.group(0)
+    assert re.search(r"\starget\s*=", dagster.group(0)) is None
+    prometheus = re.search(r'<a href="/prometheus"[^>]*>', frag.text)
+    assert prometheus is not None
+    assert 'target="_blank"' in prometheus.group(0)
 
 
 def test_tool_alert_is_dismissible(admin_client: TestClient) -> None:

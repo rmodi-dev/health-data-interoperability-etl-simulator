@@ -4,6 +4,7 @@ Templates are rendered directly with controlled context — no database, no netw
 no dependence on ambient configuration.
 """
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -107,6 +108,24 @@ def test_unreachable_dagster_tool_offers_an_alert_not_a_tab() -> None:
     )
     assert 'target="_blank"' not in html
     assert 'hx-get="/console/tools/dagster/alert"' in html
+
+
+def test_mixed_tool_states_scope_the_new_tab_attribute_per_tool() -> None:
+    """Runs without a database, so the mixed up/down case is guarded before push."""
+    html = _render(
+        "console/tools.html",
+        tools=[
+            {"key": "dagster", "label": "Dagster UI", "url": "/dagster", "ok": False},
+            {"key": "prometheus", "label": "Prometheus", "url": "/prometheus", "ok": True},
+        ],
+    )
+    dagster = re.search(r'<a href="/dagster"[^>]*>', html)
+    prometheus = re.search(r'<a href="/prometheus"[^>]*>', html)
+    assert dagster is not None
+    assert prometheus is not None
+    assert re.search(r"\starget\s*=", dagster.group(0)) is None
+    assert 'hx-get="/console/tools/dagster/alert"' in dagster.group(0)
+    assert 'target="_blank"' in prometheus.group(0)
 
 
 def test_runs_dagster_link_opens_in_new_tab() -> None:
