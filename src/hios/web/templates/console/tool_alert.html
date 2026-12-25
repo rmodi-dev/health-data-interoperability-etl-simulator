@@ -1,0 +1,4 @@
+<p class="error" role="alert">
+  {{ label }} is not reachable, so it was not opened. Start it on the lab VM (<code>make dagster-up</code> for Dagster, <code>make up</code> for Prometheus), then check <a href="/console/health">System health</a>.
+  <button type="button" hx-get="/console/tools/alert/clear" hx-target="#tool-alert" hx-swap="innerHTML">Dismiss</button>
+</p>

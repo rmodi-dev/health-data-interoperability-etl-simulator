@@ -131,3 +131,38 @@ def test_health_scopes_tool_rows_for_operators(operator_client: TestClient) -> N
     assert frag.status_code == 200
     assert "dagster" in frag.text
     assert "prometheus" not in frag.text
+
+
+def test_reachable_tool_links_out_in_a_new_tab(admin_client: TestClient) -> None:
+    frag = admin_client.get("/console/tools")
+    assert frag.status_code == 200
+    assert 'href="/dagster"' in frag.text
+    assert 'target="_blank"' in frag.text
+    assert "hx-get" not in frag.text
+
+
+def test_unreachable_tool_offers_an_alert_instead_of_navigating(
+    admin_client: TestClient, monkeypatch
+) -> None:
+    monkeypatch.setattr(health, "check_dagster", lambda *a, **k: DOWN_DAGSTER)
+    frag = admin_client.get("/console/tools")
+    assert frag.status_code == 200
+    assert 'hx-get="/console/tools/dagster/alert"' in frag.text
+    assert 'target="_blank"' not in frag.text.split("Prometheus")[0]
+
+
+def test_tool_alert_is_dismissible(admin_client: TestClient) -> None:
+    alert = admin_client.get("/console/tools/dagster/alert")
+    assert alert.status_code == 200
+    assert 'class="error"' in alert.text
+    assert 'hx-get="/console/tools/alert/clear"' in alert.text
+    cleared = admin_client.get("/console/tools/alert/clear")
+    assert cleared.status_code == 200
+    assert cleared.text == ""
+
+
+def test_viewer_gets_no_tool_links(client: TestClient) -> None:
+    frag = client.get("/console/tools")
+    assert frag.status_code == 200
+    assert "dagster" not in frag.text
+    assert "prometheus" not in frag.text

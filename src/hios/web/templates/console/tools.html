@@ -1,0 +1,1 @@
+{% for t in tools %}{% if t.ok %}<a href="{{ t.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ t.label }} (opens in a new tab)">{{ t.label }}</a>{% else %}<a href="{{ t.url }}" hx-get="/console/tools/{{ t.key }}/alert" hx-target="#tool-alert" hx-swap="innerHTML" title="{{ t.label }} is unavailable — click for details">{{ t.label }}</a>{% endif %}{% endfor %}

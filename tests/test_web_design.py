@@ -91,10 +91,22 @@ def test_dashboard_nav_label() -> None:
     assert ">Console</a>" not in html
 
 
-def test_dagster_header_link_opens_in_new_tab() -> None:
-    html = _render("base.html", dagster_ui_url="https://dagster.example.org:8443")
+def test_reachable_dagster_tool_link_opens_in_new_tab() -> None:
+    html = _render(
+        "console/tools.html",
+        tools=[{"key": "dagster", "label": "Dagster UI", "url": "/dagster", "ok": True}],
+    )
     assert 'target="_blank"' in html
     assert 'rel="noopener noreferrer"' in html
+
+
+def test_unreachable_dagster_tool_offers_an_alert_not_a_tab() -> None:
+    html = _render(
+        "console/tools.html",
+        tools=[{"key": "dagster", "label": "Dagster UI", "url": "/dagster", "ok": False}],
+    )
+    assert 'target="_blank"' not in html
+    assert 'hx-get="/console/tools/dagster/alert"' in html
 
 
 def test_runs_dagster_link_opens_in_new_tab() -> None:

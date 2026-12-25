@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from hios.config import Settings
 from hios.db.session import session_scope
 from hios.web import dagster, health, queries
-from hios.web.deps import current_user, login_redirect, render, session_factory
+from hios.web.deps import current_user, login_redirect, render, session_factory, tool_links
 from hios.web.runs import fetch_runs
 from hios.web.settings import WebSettings
 
@@ -203,3 +203,54 @@ def fhir_detail(request: Request, rtype: str, logical_id: str):
         data=data,
         payload_json=json.dumps(data["payload"], indent=2, sort_keys=True),
     )
+
+
+_TOOL_LABELS = {"dagster": "Dagster UI", "prometheus": "Prometheus"}
+
+
+def _tool_status(request: Request) -> list[dict[str, object]]:
+    """Probe only the tools this role may open; a viewer triggers no probes."""
+    links = tool_links(current_user(request))
+    web = WebSettings()
+    probes = {
+        "dagster": lambda: health.check_dagster(web.dagster_graphql_url),
+        "prometheus": lambda: health.check_prometheus(web.prometheus_upstream_url),
+    }
+    tools: list[dict[str, object]] = []
+    for key, url in links.items():
+        if not url:
+            continue
+        tools.append(
+            {
+                "key": key,
+                "label": _TOOL_LABELS[key],
+                "url": url,
+                "ok": probes[key]()["ok"],
+            }
+        )
+    return tools
+
+
+@router.get("/tools")
+def tools_fragment(request: Request):
+    """Sidebar fragment: a reachable tool links out; a dead one offers an alert."""
+    if not _signed_in(request):
+        return login_redirect(request)
+    return render(request, "console/tools.html", tools=_tool_status(request))
+
+
+@router.get("/tools/alert/clear")
+def tool_alert_clear(request: Request):
+    """Empty 200, not 204: htmx does not swap 204, so the alert would never clear."""
+    if not _signed_in(request):
+        return login_redirect(request)
+    return Response(content="", status_code=200)
+
+
+@router.get("/tools/{key}/alert")
+def tool_alert(request: Request, key: str):
+    if not _signed_in(request):
+        return login_redirect(request)
+    if key not in _TOOL_LABELS:
+        raise HTTPException(status_code=404, detail="unknown tool")
+    return render(request, "console/tool_alert.html", label=_TOOL_LABELS[key], key=key)

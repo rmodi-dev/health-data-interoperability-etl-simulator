@@ -140,18 +140,16 @@ def test_tool_links_are_role_gated_and_no_ssh_hint_remains() -> None:
     """
     from hios.auth.models import AppUser
     from hios.web.deps import tool_links
+    from hios.web.routes_console import _TOOL_LABELS
 
     def render_for(role: str | None) -> str:
-        user = None if role is None else SimpleNamespace(email=f"{role}@example.org", role=role)
         links = tool_links(None if role is None else AppUser(role=role))
-        return _templates.get_template("base.html").render(
-            user=user,
-            csrf="t",
-            oidc_providers=[],
-            dagster_ui_url=links["dagster"],
-            prometheus_url=links["prometheus"],
-            active_nav="console",
-        )
+        tools = [
+            {"key": key, "label": _TOOL_LABELS[key], "url": url, "ok": True}
+            for key, url in links.items()
+            if url
+        ]
+        return _templates.get_template("console/tools.html").render(tools=tools)
 
     assert "loopback" not in render_for("admin")
     assert 'href="/dagster"' in render_for("operator")

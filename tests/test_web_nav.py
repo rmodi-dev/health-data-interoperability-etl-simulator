@@ -180,6 +180,15 @@ def test_users_actions_cell_stays_on_one_line() -> None:
     assert users.index('<td class="actions">') < users.index('name="role"')
 
 
+def test_sidebar_loads_tool_links_and_reserves_an_alert_region() -> None:
+    html = _render()
+    side = _sidebar(html)
+    assert 'id="tool-links"' in side
+    assert 'hx-get="/console/tools"' in side
+    assert 'id="tool-alert"' in html
+    assert html.index('id="tool-alert"') > html.index("<main>")
+
+
 def test_every_table_is_wrapped_for_panning() -> None:
     for path in sorted(TEMPLATES.rglob("*.html")):
         text = path.read_text(encoding="utf-8")
