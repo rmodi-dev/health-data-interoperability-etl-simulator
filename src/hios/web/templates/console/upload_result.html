@@ -1,5 +1,5 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
-<p><strong>File: {{ filename }}</strong>: {{ messages }} message(s) sent; ACK {{ ack_ok_label }}={{ ack_ok }} {{ ack_bad_label }}={{ ack_bad }}{% if rejected %}; {{ rejected }} rejected ({% if protocol == "astm" %}no message control id{% else %}unreadable MSH{% endif %}){% endif %}.</p>
+<p><strong>File: {{ filename }}</strong> ({{ protocol }}): {{ messages }} message(s) sent; ACK {{ ack_ok_label }}={{ ack_ok }} {{ ack_bad_label }}={{ ack_bad }}{% if rejected %}; {{ rejected }} rejected ({% if protocol == "astm" %}no message control id{% else %}unreadable MSH{% endif %}){% endif %}.</p>
 <div class="metrics">
   <div class="metric"><span class="metric-label">landed</span><span class="metric-value">{{ summary.landed }}</span></div>
   <div class="metric"><span class="metric-label">staged</span><span class="metric-value">{{ summary.staged }}</span></div>

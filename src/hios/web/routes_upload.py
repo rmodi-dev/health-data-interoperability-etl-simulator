@@ -1,8 +1,9 @@
 """Operator upload: an HL7 or ASTM file lands, stages and gates.
 
-The operator states the protocol explicitly; nothing is sniffed. HL7 goes to the
-MLLP listener on the hl7_mllp channel, ASTM to the E1381 listener on lis2a2, and
-every count is scoped to that channel so the two corpora never mix.
+The protocol is detected from the first record, not declared by the operator:
+HL7 v2 ER7 begins with MSH|, ASTM E1394 with H|, and those prefixes are disjoint.
+HL7 goes to the MLLP listener on the hl7_mllp channel, ASTM to the E1381 listener
+on lis2a2, and every count is scoped to that channel so the two corpora never mix.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from hios.db.session import session_scope
 from hios.dq.gate import gate_pending
 from hios.ingest.astm import AstmFramingError, parse_header
 from hios.ingest.astmfile import split_messages as split_astm_messages
+from hios.ingest.detect import detect_protocol
 from hios.ingest.hl7file import split_messages
 from hios.ingest.mllp import MllpFramingError, parse_msh_fields
 from hios.simulator.astm_client import send_astm_batch_async
@@ -113,7 +115,6 @@ async def upload_submit(
     request: Request,
     file: UploadFile = _FILE_FIELD,
     csrf_token: str = Form(""),
-    protocol: str = Form("hl7"),
 ):
     user = require_role(request, "operator")
     if not validate_csrf(request, csrf_token):
@@ -123,17 +124,16 @@ async def upload_submit(
         return _error(request, "file: the upload is empty.")
     if len(raw) > MAX_BYTES:
         return _error(request, f"file: exceeds the {MAX_BYTES // 1024} KiB limit.")
-    if protocol not in {"hl7", "astm"}:
-        return _error(request, "protocol: choose hl7 or astm.")
-    channel = "lis2a2" if protocol == "astm" else "hl7_mllp"
     text = raw.decode("utf-8", errors="replace")
     try:
+        protocol = detect_protocol(text)
         if protocol == "astm":
             messages = split_astm_messages(text, max_messages=MAX_MESSAGES)
         else:
             messages = split_messages(text, max_messages=MAX_MESSAGES)
     except ValueError as exc:
         return _error(request, str(exc))
+    channel = "lis2a2" if protocol == "astm" else "hl7_mllp"
 
     pairs: set[tuple[str, str]] = set()
     rejected = 0

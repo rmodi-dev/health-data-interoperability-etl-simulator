@@ -291,10 +291,11 @@ def _astm_file(seed: int = 21) -> str:
 
 
 def _post_astm(client: TestClient, content: str, name: str = "feed.astm"):
+    """No protocol field: the route must detect ASTM from the H record."""
     return client.post(
         "/console/upload",
         files={"file": (name, content.encode(), "text/plain")},
-        data={"csrf_token": client.cookies["hios_csrf"], "protocol": "astm"},
+        data={"csrf_token": client.cookies["hios_csrf"]},
     )
 
 
@@ -319,14 +320,25 @@ def test_astm_reupload_is_idempotent(up_client: TestClient) -> None:
     assert "Already landed: 1" in r.text
 
 
-def test_unknown_protocol_is_rejected(up_client: TestClient) -> None:
-    r = up_client.post(
-        "/console/upload",
-        files={"file": ("f.hl7", _oru("UP-PROTO").encode(), "text/plain")},
-        data={"csrf_token": up_client.cookies["hios_csrf"], "protocol": "dicom"},
-    )
+def test_protocol_is_detected_without_a_form_field(up_client: TestClient) -> None:
+    hl7 = _post(up_client, _oru("UP-DETECT"))
+    assert hl7.status_code == 200
+    assert "(hl7)" in hl7.text
+    astm = _post_astm(up_client, _astm_file(23))
+    assert astm.status_code == 200
+    assert "(astm)" in astm.text
+
+
+def test_unrecognised_file_quotes_what_was_seen(up_client: TestClient) -> None:
+    r = _post(up_client, "not an instrument file\r")
     assert r.status_code == 422
-    assert "protocol" in r.text
+    assert "unrecognised instrument format" in r.text
+
+
+def test_out_of_order_astm_file_names_the_record(up_client: TestClient) -> None:
+    r = _post_astm(up_client, "L|1|N^^2160-0^Creatinine^LN|0.66|mg/dL|0\r")
+    assert r.status_code == 422
+    assert "ASTM L record" in r.text
 
 
 def test_upload_page_opts_into_swapping_error_fragments(up_client: TestClient) -> None:
