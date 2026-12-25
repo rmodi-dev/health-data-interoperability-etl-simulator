@@ -189,6 +189,20 @@ def test_sidebar_loads_tool_links_and_reserves_an_alert_region() -> None:
     assert html.index('id="tool-alert"') > html.index("<main>")
 
 
+def test_tool_links_wrapper_is_not_a_flex_item() -> None:
+    css = STYLESHEET.read_text(encoding="utf-8")
+    rule = css.split("#tool-links {")[1].split("}")[0]
+    assert "display: contents" in rule
+
+
+def test_tool_links_render_inline_before_the_first_poll() -> None:
+    side = _sidebar(_render(dagster_ui_url="/dagster", prometheus_url="/prometheus"))
+    inner = side.split('id="tool-links"')[1].split("</span>")[0]
+    assert inner.count("<a ") == 2
+    assert 'href="/dagster"' in inner
+    assert 'href="/prometheus"' in inner
+
+
 def test_every_table_is_wrapped_for_panning() -> None:
     for path in sorted(TEMPLATES.rglob("*.html")):
         text = path.read_text(encoding="utf-8")

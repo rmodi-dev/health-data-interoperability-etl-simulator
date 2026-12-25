@@ -167,6 +167,8 @@ header form.inline button:hover { color: var(--text); background: var(--surface-
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   box-shadow: inset 3px 0 0 var(--primary);
 }
+/* The htmx wrapper must not become a flex item: its anchors are the nav items. */
+#tool-links { display: contents; }
 
 /* Centred by default (sign-in, register); only the signed-in shell aligns the
    body beside the sidebar. The narrow block re-centres with the same selector. */
