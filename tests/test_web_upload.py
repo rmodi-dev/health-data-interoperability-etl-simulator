@@ -18,8 +18,10 @@ from hios.auth.service import create_session, register_user
 from hios.db.models import DqaFinding, IngestMessage, StagedLabResult
 from hios.db.repository import land_message, set_ingest_status, stage_result
 from hios.db.session import build_session_factory, session_scope
+from hios.ingest.astm import parse_header, parse_lis2a2
 from hios.ingest.hl7 import parse_oru_r01
 from hios.ingest.server import serve
+from hios.simulator.generator import generate_astm_batch
 from hios.web import routes_upload
 from hios.web.app import create_app
 
@@ -72,7 +74,32 @@ def up_client(pg_engine, monkeypatch) -> Iterator[TestClient]:
                     aa += 1
         return {"aa": aa, "ae": ae}
 
+    async def fake_send_astm(payloads, host, port):
+        factory = build_session_factory(pg_engine)
+        ack = nak = 0
+        for payload in payloads:
+            try:
+                header = parse_header(payload)
+                records = parse_lis2a2(payload)
+            except ValueError:
+                nak += 1
+                continue
+            with session_scope(factory) as session:
+                landing = land_message(
+                    session,
+                    channel="lis2a2",
+                    source_system=header.sender,
+                    external_control_id=header.control_id,
+                    payload=payload,
+                )
+                for record in records:
+                    stage_result(session, landing.message.id, record)
+                set_ingest_status(session, landing.message.id, "parsed")
+                ack += 1
+        return {"ack": ack, "nak": nak}
+
     monkeypatch.setattr(routes_upload, "send_batch_async", fake_send)
+    monkeypatch.setattr(routes_upload, "send_astm_batch_async", fake_send_astm)
     factory = build_session_factory(pg_engine)
     with session_scope(factory) as session:
         user = register_user(session, email="up@example.org", password="pw-up", role="operator")
@@ -255,3 +282,46 @@ def test_upload_through_real_listener(pg_engine, monkeypatch) -> None:
     finally:
         loop_box["loop"].call_soon_threadsafe(stop_box["stop"].set)
         thread.join(timeout=5)
+
+
+def _astm_file(seed: int = 21) -> str:
+    return generate_astm_batch(1, seed=seed, malformed_ratio=0.0)[0].payload
+
+
+def _post_astm(client: TestClient, content: str, name: str = "feed.astm"):
+    return client.post(
+        "/console/upload",
+        files={"file": (name, content.encode(), "text/plain")},
+        data={"csrf_token": client.cookies["hios_csrf"], "protocol": "astm"},
+    )
+
+
+def test_astm_upload_lands_on_the_lis2a2_channel(up_client: TestClient, pg_engine) -> None:
+    r = _post_astm(up_client, _astm_file())
+    assert r.status_code == 200
+    assert "1 message(s) sent" in r.text
+    assert "ack=1" in r.text
+    assert "New messages landed: 1" in r.text
+    with session_scope(build_session_factory(pg_engine)) as session:
+        row = session.execute(select(IngestMessage)).scalar_one()
+        assert row.channel == "lis2a2"
+        assert row.ingest_status == "parsed"
+
+
+def test_astm_reupload_is_idempotent(up_client: TestClient) -> None:
+    content = _astm_file(22)
+    assert _post_astm(up_client, content).status_code == 200
+    r = _post_astm(up_client, content)
+    assert r.status_code == 200
+    assert "New messages landed: 0" in r.text
+    assert "Already landed: 1" in r.text
+
+
+def test_unknown_protocol_is_rejected(up_client: TestClient) -> None:
+    r = up_client.post(
+        "/console/upload",
+        files={"file": ("f.hl7", _oru("UP-PROTO").encode(), "text/plain")},
+        data={"csrf_token": up_client.cookies["hios_csrf"], "protocol": "dicom"},
+    )
+    assert r.status_code == 422
+    assert "protocol" in r.text
