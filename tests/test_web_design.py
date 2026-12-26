@@ -110,6 +110,17 @@ def test_unreachable_dagster_tool_offers_an_alert_not_a_tab() -> None:
     assert 'hx-get="/console/tools/dagster/alert"' in html
 
 
+def test_only_an_unreachable_tool_carries_a_visible_down_badge() -> None:
+    tools = [
+        {"key": "dagster", "label": "Dagster UI", "url": "/dagster", "ok": False},
+        {"key": "prometheus", "label": "Prometheus", "url": "/prometheus", "ok": True},
+    ]
+    html = _render("console/tools.html", tools=tools)
+    assert html.count('<span class="badge badge-failure">down</span>') == 1
+    all_up = _render("console/tools.html", tools=[{**t, "ok": True} for t in tools])
+    assert "badge-failure" not in all_up
+
+
 def test_mixed_tool_states_scope_the_new_tab_attribute_per_tool() -> None:
     """Runs without a database, so the mixed up/down case is guarded before push."""
     html = _render(
