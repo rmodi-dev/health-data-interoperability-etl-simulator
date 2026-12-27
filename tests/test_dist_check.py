@@ -21,6 +21,14 @@ def test_required_members_exist_in_the_source_tree() -> None:
         assert (REPO_ROOT / "src" / name).is_file(), name
 
 
+def test_every_replay_fixture_is_a_required_wheel_member() -> None:
+    """The list is hardcoded to keep dist_check pure; this guards it against drift."""
+    from hios.replay import CASES
+
+    for case in CASES:
+        assert f"hios/replay/fixtures/{case.fixture}" in REQUIRED_MEMBERS, case.fixture
+
+
 def test_complete_wheel_reports_nothing_missing() -> None:
     assert missing_members(list(REQUIRED_MEMBERS)) == []
 

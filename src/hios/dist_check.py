@@ -1,4 +1,4 @@
-"""Build-artifact checks: the wheel must carry the console's templates and assets.
+"""Build-artifact checks: the wheel must carry the console assets and replay corpus.
 
 Hatchling copies package data by default, so a missing template or script is not
 visible in the source tree; it appears only when an installed wheel renders its
@@ -26,6 +26,11 @@ REQUIRED_MEMBERS: tuple[str, ...] = (
     "hios/web/static/htmx.min.js",
     "hios/web/static/theme.js",
     "hios/web/static/session.js",
+    # The golden corpus: `make replay` and the upload samples read these at runtime.
+    "hios/replay/fixtures/hl7_valid.hl7",
+    "hios/replay/fixtures/hl7_inverted.hl7",
+    "hios/replay/fixtures/hl7_unmapped.hl7",
+    "hios/replay/fixtures/astm_valid.astm",
 )
 
 USAGE = "usage: python -m hios.dist_check [directory]"
