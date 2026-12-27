@@ -9,7 +9,7 @@ Reader-facing documentation for the Health Data Interoperability & ETL Simulator
 - [Requirements](requirements.md) — functional and non-functional baseline, user stories, acceptance.
 - [Architecture](architecture.md) — context and containers, components, data flow, trust boundaries.
 - [Interface design](interface-design.md) — console page inventory, htmx contracts, FHIR read API.
-- [DQA rules](dqa-rules.md) — the six DAMA-tagged rules, severity semantics, quarantine-not-drop.
+- [DQA rules](dqa-rules.md) — the nine DAMA-tagged rules, severity semantics, quarantine-not-drop.
 - [Test strategy](test-strategy.md) — pyramid, isolation rules, counted predictions, evidence policy.
 - [Runbook](runbook.md) — operations, backup and restore, monitoring, troubleshooting, exposure.
 - [Evidence ledger](evidence-ledger.md) — each stage's commit, CI run and captured artifact.

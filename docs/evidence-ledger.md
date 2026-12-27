@@ -103,3 +103,74 @@ The tag points at the reviewed tree, after the documentation pass rather than be
 The generated release notes were replaced. They had listed only Dependabot pull requests — including the Python 3.15 and PostgreSQL 19 bumps that were reverted before the tag — because the substantive work landed as direct commits rather than pull requests. The hand-written notes describe the release and state that boundary explicitly; they are kept at `docs/release-notes/v0.1.0.md`.
 
 Two README corrections followed the tag rather than a re-tag: the badge block was restored (it had been lost in a copy step) and the suite count was updated from 343 to 347. Published tags are not rewritten; corrections land on `main`.
+
+## Hardening series (after v0.1.0)
+
+Suite grew from 347 to **473 tests**, green on Windows, on the lab VM and in CI. The VM total is the observed figure; no unit/integration split is claimed for it.
+
+### Quality depth and parser alignment
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `ac5f4fc` | #146 (API) | DQ-09 numeric plausibility: unit and reference range |
+| `c681ce3` | #148 (API) | Absent and unknown code systems preserved so DQ-05 can detect them |
+| `71d0291` | #150 (API) | Shared ingest contract and normalisers extracted; neither parser imports the other |
+
+### ASTM parity and the golden replay
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `e1cbe6e` | #149 (API) | E1381 framing and checksum; declared E1394 subset |
+| `0d0cd38` | #151 (API) | Deterministic synthetic ASTM fixtures |
+| `12525eb` | #152 (API) | ASTM lands through the `lis2a2` channel over real TCP |
+| `0266f7a` | #153 (API) | ASTM listener as its own loopback-bound service |
+| `d4d2ed9` | #154 (API) | Golden corpus and its declarative expectations |
+| `1838846` | #155 (API) | One-command replay; state-based expectations, idempotent on re-run |
+| `213bf9c` | #182 (API) | The corpus is a required wheel member; `make dist-check` reports 14 of 14 |
+
+### Operator-tool degradation
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `027b19b` | #156 (API) | Landed counts per ingest channel on the dashboard |
+| `7b0b8df` | #158 (API) | Prometheus probed on the health page |
+| `77088ad` | #159 (API) | Health rows scoped to the tools each role can open |
+| `1906d9d` | #160 (API) | The same rule applied to Dagster |
+| `cdbe83d` | #164 (API) | Upload error fragments swapped: htmx does not swap 4xx by default |
+| `d6d39d3` | #168 (API) | A down tool offers a dismissible alert instead of a dead tab |
+| `ebd64fe` | #169 (API) | Separate nav rows; tool links present on first paint |
+| `fca4718` | #170 (API) | The alert clears itself once the tool recovers |
+| `a2c669d` | #171 (API) | Each alert names only its own tool's remedy |
+| `95413a5` | #172 (API) | Global bottom banner, hidden when empty |
+| `1aafee3` | #173 (API) | A dead upstream returns a usable page, not bare text |
+| `2466412` | #174 (API) | Tool-state staleness bounded to five seconds |
+| `f0a04e6` | #175 (API) | A visible `down` badge, so state is observable without clicking |
+
+### Upload surface
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `983fe99` | #165 (API) | Protocol detection from the first record |
+| `45eeb9b` | #163 (API) | Detection replaces the operator-declared protocol |
+| `c8f138a` | #176 (API) | The golden corpus offered as downloadable samples |
+| `b1755c6` | #177 (API) | File totals distinguished from this upload's counts |
+| `3f54bbe` | #178 (API) | Reference material ordered around the action; findings link scoped |
+| `285adcd` | #179 (API) | Fired rule codes and plain ACK words in the result |
+| `a47dff4` | #181 (API) | A stopped listener reported as a refusal, not a server error |
+| `fd49bca` | #183 (API) | README reconciled with the system as built |
+| `a0c10dd` | #184 (API) | Architecture: auth stack corrected, phantom module removed |
+
+### Lessons recorded
+
+Three gates went red during this series, all from the delivery side rather than the implementation:
+
+1. A shared template was edited without reading every test that renders it. `test_web_design.py` and `test_web_unit.py` both assert on `base.html`; only `test_web_nav.py` had been read.
+2. An assertion used a label as a positional delimiter, but the label appears *after* the attribute it was meant to exclude.
+3. An assertion matched `target=` as a substring, which also matches `hx-target=`.
+
+The standing correction is to enumerate a shared surface's consumers before editing it, and to assert on markup structure rather than substrings or positions. A fourth defect was the implementation's: only `TimeoutError` was handled, so a stopped container's `ConnectionRefusedError` escaped as a 500. `TimeoutError` subclasses `OSError`, so clause order matters.
+
+### Not captured in this series
+
+- The clients' read-timeout expiry has no automated test. The route's handling of both `TimeoutError` and `OSError` is covered deterministically; exercising the expiry itself needs a hung-server test, which is not yet written.
+- The upload page's badge and prose edits made locally between commits are not individually enumerated here; the pushed commits above are the record.
