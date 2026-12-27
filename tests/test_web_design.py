@@ -110,6 +110,18 @@ def test_unreachable_dagster_tool_offers_an_alert_not_a_tab() -> None:
     assert 'hx-get="/console/tools/dagster/alert"' in html
 
 
+def test_upload_page_offers_every_sample_for_download() -> None:
+    html = _render(
+        "console/upload.html",
+        max_bytes=1024 * 1024,
+        max_messages=500,
+        samples=("hl7_valid.hl7", "astm_valid.astm"),
+    )
+    assert 'href="/console/upload/sample/hl7_valid.hl7"' in html
+    assert 'href="/console/upload/sample/astm_valid.astm"' in html
+    assert html.count(" download>") == 2
+
+
 def test_only_an_unreachable_tool_carries_a_visible_down_badge() -> None:
     tools = [
         {"key": "dagster", "label": "Dagster UI", "url": "/dagster", "ok": False},

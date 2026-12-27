@@ -8,7 +8,7 @@ on lis2a2, and every count is scoped to that channel so the two corpora never mi
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
@@ -22,6 +22,7 @@ from hios.ingest.astmfile import split_messages as split_astm_messages
 from hios.ingest.detect import detect_protocol
 from hios.ingest.hl7file import split_messages
 from hios.ingest.mllp import MllpFramingError, parse_msh_fields
+from hios.replay import CASES, load_fixture
 from hios.simulator.astm_client import send_astm_batch_async
 from hios.simulator.client import send_batch_async
 from hios.web.csrf import validate_csrf
@@ -31,6 +32,9 @@ router = APIRouter(prefix="/console")
 
 MAX_BYTES = 1024 * 1024
 MAX_MESSAGES = 500
+
+# Derived from the golden corpus so samples cannot drift from the replay fixtures.
+SAMPLE_FILES = tuple(dict.fromkeys(case.fixture for case in CASES))
 
 # Module-level FieldInfo so parameter defaults are names, not function calls
 # (ruff B008). FastAPI introspects the FieldInfo object at route-registration time.
@@ -107,7 +111,32 @@ def upload_page(request: Request):
     if current_user(request) is None:
         return RedirectResponse("/login", status_code=303)
     require_role(request, "operator")
-    return render(request, "console/upload.html", max_bytes=MAX_BYTES, max_messages=MAX_MESSAGES)
+    return render(
+        request,
+        "console/upload.html",
+        max_bytes=MAX_BYTES,
+        max_messages=MAX_MESSAGES,
+        samples=SAMPLE_FILES,
+    )
+
+
+@router.get("/upload/sample/{name}")
+def upload_sample(request: Request, name: str):
+    """Serve a committed fixture so an operator can exercise the path immediately.
+
+    The name is matched against a fixed whitelist, so no request path ever
+    reaches the filesystem.
+    """
+    if current_user(request) is None:
+        return RedirectResponse("/login", status_code=303)
+    require_role(request, "operator")
+    if name not in SAMPLE_FILES:
+        raise HTTPException(status_code=404, detail="unknown sample")
+    return Response(
+        content=load_fixture(name),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.post("/upload")

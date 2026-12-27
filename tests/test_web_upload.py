@@ -341,6 +341,30 @@ def test_out_of_order_astm_file_names_the_record(up_client: TestClient) -> None:
     assert "ASTM L record" in r.text
 
 
+def test_sample_download_returns_the_committed_fixture(up_client: TestClient) -> None:
+    r = up_client.get("/console/upload/sample/hl7_valid.hl7")
+    assert r.status_code == 200
+    assert 'attachment; filename="hl7_valid.hl7"' in r.headers["content-disposition"]
+    assert r.text.startswith("MSH|")
+    a = up_client.get("/console/upload/sample/astm_valid.astm")
+    assert a.status_code == 200
+    assert a.text.startswith("H|")
+
+
+def test_unknown_sample_is_not_found(up_client: TestClient) -> None:
+    assert up_client.get("/console/upload/sample/unknown.hl7").status_code == 404
+
+
+def test_sample_download_forbidden_for_viewer(pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        user = register_user(session, email="upsample@example.org", password="pw-v", role="viewer")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        assert client.get("/console/upload/sample/hl7_valid.hl7").status_code == 403
+
+
 def test_upload_page_opts_into_swapping_error_fragments(up_client: TestClient) -> None:
     """htmx 2 does not swap 4xx by default, so an error fragment would be invisible."""
     page = up_client.get("/console/upload").text

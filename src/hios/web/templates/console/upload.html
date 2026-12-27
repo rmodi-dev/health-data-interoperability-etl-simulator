@@ -14,5 +14,6 @@
   </form>
   <div id="upload-result"></div>
   <p class="hint">Limits: {{ max_bytes // 1024 }} KiB, {{ max_messages }} messages. Records may end in CR, LF or CRLF. Re-uploading the same file is idempotent — counts will show the messages already landed. Counts are scoped to the detected protocol's channel.</p>
+  <p>Samples: {% for name in samples %}<a href="/console/upload/sample/{{ name }}" download>{{ name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 </section>
 {% endblock %}
