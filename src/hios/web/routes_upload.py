@@ -202,14 +202,21 @@ async def upload_submit(
         pre_existing = _count_existing(session, pairs, channel)
     # This route runs on the server's event loop: await the coroutine directly.
     counts: dict[str, int]
-    if protocol == "astm":
-        counts = await send_astm_batch_async(messages, settings.astm_host, settings.astm_port)
-        ok_label, bad_label = "ack", "nak"
-        ok_count, bad_count = counts["ack"], counts["nak"]
-    else:
-        counts = await send_batch_async(messages, settings.mllp_host, settings.mllp_port)
-        ok_label, bad_label = "aa", "ae"
-        ok_count, bad_count = counts["aa"], counts["ae"]
+    try:
+        if protocol == "astm":
+            counts = await send_astm_batch_async(messages, settings.astm_host, settings.astm_port)
+            ok_label, bad_label = "ack", "nak"
+            ok_count, bad_count = counts["ack"], counts["nak"]
+        else:
+            counts = await send_batch_async(messages, settings.mllp_host, settings.mllp_port)
+            ok_label, bad_label = "aa", "ae"
+            ok_count, bad_count = counts["aa"], counts["ae"]
+    except TimeoutError:
+        return _error(
+            request,
+            f"the {protocol} listener did not reply in time. Nothing further was sent; "
+            "check System health and the listener logs.",
+        )
     with session_scope(_factory(request)) as session:
         gate = gate_pending(session)
         summary = _summarise(session, pairs, channel)

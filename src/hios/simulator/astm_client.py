@@ -10,8 +10,9 @@ message, then EOT. A refused enquiry counts as a NAK for that message and the
 batch continues: one bad message must not abandon the rest. That branch is
 defensive — the HIOS listener always acknowledges an enquiry.
 
-Known boundary, shared with the MLLP client: reads carry no timeout, so a silent
-listener can hang the caller. Both clients will gain one together.
+Every read is bounded by READ_TIMEOUT_SECONDS: a listener that accepts but never
+replies raises TimeoutError instead of hanging the caller. The MLLP client carries
+the same bound.
 """
 
 from __future__ import annotations
@@ -20,6 +21,9 @@ import asyncio
 import contextlib
 
 from hios.ingest.astm import ACK, ENQ, EOT, wrap_frame
+
+# A listener that accepts but never replies must not hang the caller.
+READ_TIMEOUT_SECONDS = 10.0
 
 
 async def send_astm_batch_async(payloads: list[str], host: str, port: int) -> dict[str, int]:
@@ -30,12 +34,14 @@ async def send_astm_batch_async(payloads: list[str], host: str, port: int) -> di
         for payload in payloads:
             writer.write(ENQ)
             await writer.drain()
-            if await reader.readexactly(1) != ACK:
+            reply = await asyncio.wait_for(reader.readexactly(1), READ_TIMEOUT_SECONDS)
+            if reply != ACK:
                 counts["nak"] += 1
                 continue
             writer.write(wrap_frame(payload))
             await writer.drain()
-            if await reader.readexactly(1) == ACK:
+            reply = await asyncio.wait_for(reader.readexactly(1), READ_TIMEOUT_SECONDS)
+            if reply == ACK:
                 counts["ack"] += 1
             else:
                 counts["nak"] += 1

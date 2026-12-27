@@ -13,6 +13,9 @@ import contextlib
 
 from hios.ingest.mllp import CR, EB, unwrap_frame, wrap_frame
 
+# A listener that accepts but never replies must not hang the caller.
+READ_TIMEOUT_SECONDS = 10.0
+
 
 async def send_batch_async(payloads: list[str], host: str, port: int) -> dict[str, int]:
     """Send payloads on the caller's event loop and count ACK classes."""
@@ -22,7 +25,9 @@ async def send_batch_async(payloads: list[str], host: str, port: int) -> dict[st
         for payload in payloads:
             writer.write(wrap_frame(payload.encode("ascii")))
             await writer.drain()
-            ack = unwrap_frame(await reader.readuntil(EB + CR))
+            ack = unwrap_frame(
+                await asyncio.wait_for(reader.readuntil(EB + CR), READ_TIMEOUT_SECONDS)
+            )
             if b"MSA|AA|" in ack:
                 counts["aa"] += 1
             else:

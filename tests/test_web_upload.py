@@ -341,6 +341,18 @@ def test_out_of_order_astm_file_names_the_record(up_client: TestClient) -> None:
     assert "ASTM L record" in r.text
 
 
+def test_unresponsive_listener_reports_a_timeout(up_client: TestClient, monkeypatch) -> None:
+    """The route must surface a read timeout as an operator error, not a 500."""
+
+    async def _timeout(payloads, host, port):
+        raise TimeoutError
+
+    monkeypatch.setattr(routes_upload, "send_batch_async", _timeout)
+    r = _post(up_client, _oru("UP-TIMEOUT"), name="timeout.hl7")
+    assert r.status_code == 422
+    assert "did not reply in time" in r.text
+
+
 def test_upload_surfaces_the_fired_rule_codes(up_client: TestClient) -> None:
     content = up_client.get("/console/upload/sample/hl7_unmapped.hl7").text
     r = _post(up_client, content, name="unmapped.hl7")
