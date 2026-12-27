@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from hios.auth.service import record_audit
 from hios.config import Settings
-from hios.db.models import IngestMessage, StagedLabResult
+from hios.db.models import DqaFinding, IngestMessage, StagedLabResult
 from hios.db.session import session_scope
 from hios.dq.gate import gate_pending
 from hios.ingest.astm import AstmFramingError, parse_header
@@ -95,6 +95,30 @@ def _summarise(session, pairs: set[tuple[str, str]], channel: str) -> dict[str, 
         "staged": len(staged),
         "quarantined": sum(1 for s in staged if s.dqa_disposition == "quarantined"),
     }
+
+
+def _rule_codes(session, pairs: set[tuple[str, str]], channel: str) -> list[str]:
+    """Distinct DQA rule codes fired for the uploaded messages, in code order.
+
+    Post-filtered on (source, control) for the same reason as _summarise: a
+    control id can repeat across source systems.
+    """
+    if not pairs:
+        return []
+    control_ids = {control for _source, control in pairs}
+    rows = session.execute(
+        select(
+            IngestMessage.source_system,
+            IngestMessage.external_control_id,
+            DqaFinding.rule_code,
+        )
+        .join(DqaFinding, DqaFinding.raw_message_id == IngestMessage.id)
+        .where(
+            IngestMessage.channel == channel,
+            IngestMessage.external_control_id.in_(control_ids),
+        )
+    ).all()
+    return sorted({code for source, control, code in rows if (source, control) in pairs})
 
 
 def _identity(protocol: str, message: str) -> tuple[str, str]:
@@ -189,6 +213,7 @@ async def upload_submit(
     with session_scope(_factory(request)) as session:
         gate = gate_pending(session)
         summary = _summarise(session, pairs, channel)
+        rule_codes = _rule_codes(session, pairs, channel)
         record_audit(
             session,
             user.id,
@@ -212,4 +237,5 @@ async def upload_submit(
         summary=summary,
         gate=gate,
         new_landed=max(0, summary["landed"] - pre_existing),
+        rule_codes=rule_codes,
     )

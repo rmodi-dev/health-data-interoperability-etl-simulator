@@ -1,5 +1,5 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
-<p><strong>File: {{ filename }}</strong> ({{ protocol }}): {{ messages }} message(s) sent; ACK {{ ack_ok_label }}={{ ack_ok }} {{ ack_bad_label }}={{ ack_bad }}{% if rejected %}; {{ rejected }} rejected ({% if protocol == "astm" %}no message control id{% else %}unreadable MSH{% endif %}){% endif %}.</p>
+<p><strong>File: {{ filename }}</strong> ({{ protocol }}): {{ messages }} message(s) sent; ACK {{ ack_ok_label }}={{ ack_ok }} {{ ack_bad_label }}={{ ack_bad }} — {{ ack_ok }} accepted, {{ ack_bad }} refused{% if rejected %}; {{ rejected }} rejected ({% if protocol == "astm" %}no message control id{% else %}unreadable MSH{% endif %}){% endif %}.</p>
 <p class="hint">Totals below are for this file across all uploads. The per-run lines report only what this upload changed.</p>
 <div class="metrics">
   <div class="metric"><span class="metric-label">landed (total)</span><span class="metric-value">{{ summary.landed }}</span></div>
@@ -8,5 +8,6 @@
 </div>
 <p>This upload: New messages landed: {{ new_landed }}. Already landed: {{ summary.landed - new_landed }}. Parse failures: {{ summary.parse_failed }}.</p>
 <p>Gate pass: gated={{ gate.gated }} passed={{ gate.passed }} quarantined={{ gate.quarantined }} findings={{ gate.findings }}.{% if gate.gated == 0 %} Nothing was pending — these rows were already gated on an earlier upload.{% endif %}</p>
+{% if rule_codes %}<p>Rules fired: {% for code in rule_codes %}<span class="badge badge-error">{{ code }}</span>{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
 {% if summary.quarantined %}<p><a href="/console/findings">Review DQA findings</a> — {{ summary.quarantined }} row(s) from this file are quarantined.</p>{% endif %}
 {% endif %}

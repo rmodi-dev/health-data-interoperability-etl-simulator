@@ -341,6 +341,15 @@ def test_out_of_order_astm_file_names_the_record(up_client: TestClient) -> None:
     assert "ASTM L record" in r.text
 
 
+def test_upload_surfaces_the_fired_rule_codes(up_client: TestClient) -> None:
+    content = up_client.get("/console/upload/sample/hl7_unmapped.hl7").text
+    r = _post(up_client, content, name="unmapped.hl7")
+    assert r.status_code == 200
+    assert "Rules fired:" in r.text
+    assert "DQ-05" in r.text
+    assert "1 accepted, 0 refused" in r.text
+
+
 def test_sample_download_returns_the_committed_fixture(up_client: TestClient) -> None:
     r = up_client.get("/console/upload/sample/hl7_valid.hl7")
     assert r.status_code == 200

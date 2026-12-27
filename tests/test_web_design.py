@@ -132,6 +132,28 @@ def test_upload_result_separates_file_totals_from_this_run() -> None:
     assert "quarantined=0" in html
 
 
+def test_upload_result_names_the_fired_rules_and_plain_ack_words() -> None:
+    html = _render(
+        "console/upload_result.html",
+        error=None,
+        filename="f.hl7",
+        protocol="hl7",
+        messages=1,
+        rejected=0,
+        ack_ok_label="aa",
+        ack_bad_label="ae",
+        ack_ok=1,
+        ack_bad=0,
+        summary={"landed": 1, "staged": 1, "quarantined": 1, "parse_failed": 0},
+        gate={"gated": 1, "passed": 0, "quarantined": 1, "findings": 1},
+        new_landed=1,
+        rule_codes=["DQ-05"],
+    )
+    assert '<span class="badge badge-error">DQ-05</span>' in html
+    assert "1 accepted, 0 refused" in html
+    assert "aa=1" in html
+
+
 def test_upload_page_puts_reference_material_before_the_result_region() -> None:
     html = _render(
         "console/upload.html",
