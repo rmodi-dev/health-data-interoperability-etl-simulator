@@ -110,6 +110,28 @@ def test_unreachable_dagster_tool_offers_an_alert_not_a_tab() -> None:
     assert 'hx-get="/console/tools/dagster/alert"' in html
 
 
+def test_upload_result_separates_file_totals_from_this_run() -> None:
+    html = _render(
+        "console/upload_result.html",
+        error=None,
+        filename="f.hl7",
+        protocol="hl7",
+        messages=1,
+        rejected=0,
+        ack_ok_label="aa",
+        ack_bad_label="ae",
+        ack_ok=1,
+        ack_bad=0,
+        summary={"landed": 1, "staged": 1, "quarantined": 1, "parse_failed": 0},
+        gate={"gated": 0, "passed": 0, "quarantined": 0, "findings": 0},
+        new_landed=0,
+    )
+    assert "quarantined (total)" in html
+    assert "This upload:" in html
+    assert "Nothing was pending" in html
+    assert "quarantined=0" in html
+
+
 def test_upload_page_offers_every_sample_for_download() -> None:
     html = _render(
         "console/upload.html",
