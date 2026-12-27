@@ -132,6 +132,44 @@ def test_upload_result_separates_file_totals_from_this_run() -> None:
     assert "quarantined=0" in html
 
 
+def test_upload_page_puts_reference_material_before_the_result_region() -> None:
+    html = _render(
+        "console/upload.html",
+        max_bytes=1024 * 1024,
+        max_messages=500,
+        samples=("hl7_valid.hl7", "astm_valid.astm"),
+    )
+    samples = html.index("Samples:")
+    # Anchor on the upload form itself: base.html renders a logout form first.
+    form = html.index('hx-post="/console/upload"')
+    button = html.index(">Upload</button>")
+    hint = html.index('class="hint"')
+    result = html.index('id="upload-result"')
+    assert samples < form < button < hint < result
+
+
+def test_findings_link_appears_only_when_something_is_quarantined() -> None:
+    def render(quarantined: int) -> str:
+        return _render(
+            "console/upload_result.html",
+            error=None,
+            filename="f.hl7",
+            protocol="hl7",
+            messages=1,
+            rejected=0,
+            ack_ok_label="aa",
+            ack_bad_label="ae",
+            ack_ok=1,
+            ack_bad=0,
+            summary={"landed": 1, "staged": 1, "quarantined": quarantined, "parse_failed": 0},
+            gate={"gated": 0, "passed": 0, "quarantined": 0, "findings": 0},
+            new_landed=0,
+        )
+
+    assert "Review DQA findings" in render(1)
+    assert "Review DQA findings" not in render(0)
+
+
 def test_upload_page_offers_every_sample_for_download() -> None:
     html = _render(
         "console/upload.html",

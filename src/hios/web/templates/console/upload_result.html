@@ -8,5 +8,5 @@
 </div>
 <p>This upload: New messages landed: {{ new_landed }}. Already landed: {{ summary.landed - new_landed }}. Parse failures: {{ summary.parse_failed }}.</p>
 <p>Gate pass: gated={{ gate.gated }} passed={{ gate.passed }} quarantined={{ gate.quarantined }} findings={{ gate.findings }}.{% if gate.gated == 0 %} Nothing was pending — these rows were already gated on an earlier upload.{% endif %}</p>
-<p><a href="/console/findings">Review DQA findings</a> for any quarantined rows.</p>
+{% if summary.quarantined %}<p><a href="/console/findings">Review DQA findings</a> — {{ summary.quarantined }} row(s) from this file are quarantined.</p>{% endif %}
 {% endif %}
