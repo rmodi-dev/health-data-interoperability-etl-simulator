@@ -341,6 +341,25 @@ def test_out_of_order_astm_file_names_the_record(up_client: TestClient) -> None:
     assert "ASTM L record" in r.text
 
 
+def test_stopped_listener_reports_refusal_not_a_server_error(
+    up_client: TestClient, monkeypatch
+) -> None:
+    """A stopped container raises OSError, not TimeoutError: it must still be a 422."""
+
+    async def _refused(payloads, host, port):
+        raise ConnectionRefusedError("[Errno 111] Connection refused")
+
+    monkeypatch.setattr(routes_upload, "send_batch_async", _refused)
+    monkeypatch.setattr(routes_upload, "send_astm_batch_async", _refused)
+    hl7 = _post(up_client, _oru("UP-REFUSED"), name="refused.hl7")
+    assert hl7.status_code == 422
+    assert "not accepting connections" in hl7.text
+    assert "make up" in hl7.text
+    astm = _post_astm(up_client, _astm_file(31), name="refused.astm")
+    assert astm.status_code == 422
+    assert "not accepting connections" in astm.text
+
+
 def test_unresponsive_listener_reports_a_timeout(up_client: TestClient, monkeypatch) -> None:
     """The route must surface a read timeout as an operator error, not a 500."""
 

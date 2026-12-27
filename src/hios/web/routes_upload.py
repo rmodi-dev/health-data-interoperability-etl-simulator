@@ -214,9 +214,17 @@ async def upload_submit(
     except TimeoutError:
         return _error(
             request,
-            f"the {protocol} listener did not reply in time. Nothing further was sent; "
-            "check System health and the listener logs.",
+            f"the {protocol} listener accepted the connection but did not reply in time. "
+            "Nothing further was sent. Check System health and the listener logs.",
         )
+    except OSError as exc:
+        # TimeoutError subclasses OSError, so its clause must stay above this one.
+        return _error(
+            request,
+            f"the {protocol} listener is not accepting connections ({exc}). Nothing was "
+            "sent. Start the stack with make up, then check System health.",
+        )
+
     with session_scope(_factory(request)) as session:
         gate = gate_pending(session)
         summary = _summarise(session, pairs, channel)
