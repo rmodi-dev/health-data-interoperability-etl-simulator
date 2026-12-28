@@ -30,6 +30,13 @@ def _render(name: str, **context: object) -> str:
     return env.get_template(name).render(**base)
 
 
+def test_findings_catalogue_link_opens_in_a_new_tab() -> None:
+    html = _render("console/findings.html", rows=[], rule="", dimension="", severity="")
+    assert "docs/dqa-rules.md" in html
+    assert 'target="_blank"' in html
+    assert 'rel="noopener noreferrer"' in html
+
+
 def test_findings_severity_badge() -> None:
     rows = [
         {

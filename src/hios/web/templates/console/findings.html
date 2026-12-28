@@ -2,7 +2,7 @@
 {% block title %}Findings · HIOS{% endblock %}
 {% block content %}
 <h1>DQA findings</h1>
-<p class="hint">Filters list the values present in the findings table. Any error quarantines its row; warnings pass with the row still promotion-eligible. The full nine-rule catalogue is in <a href="https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/blob/main/docs/dqa-rules.md">DQA rules</a>.</p>
+<p class="hint">Filters list the values present in the findings table. Any error quarantines its row; warnings pass with the row still promotion-eligible. The full nine-rule catalogue is in <a href="https://github.com/rmodi-dev/health-data-interoperability-etl-simulator/blob/main/docs/dqa-rules.md" target="_blank" rel="noopener noreferrer">DQA rules</a>.</p>
 <form hx-get="/console/findings" hx-target="#findings" hx-select="#findings" hx-push-url="true">
   <label>Rule
     <select name="rule">
