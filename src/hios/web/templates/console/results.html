@@ -2,12 +2,13 @@
 {% block title %}Results · HIOS{% endblock %}
 {% block content %}
 <h1>Curated results</h1>
+<p class="hint">Newest first, up to 50 rows. Channel names the wire protocol the result arrived on.</p>
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Test</th><th>Value</th><th>Status</th><th>Lineage</th></tr></thead>
+    <thead><tr><th>Received</th><th>Channel</th><th>Test</th><th>Value</th><th>Status</th><th>Lineage</th></tr></thead>
     <tbody>
       {% for r in rows %}
-      <tr><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
+      <tr><td>{{ r.received }}</td><td>{{ r.channel }}</td><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
       {% endfor %}
     </tbody>
   </table>

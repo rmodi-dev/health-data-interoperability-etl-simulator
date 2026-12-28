@@ -98,6 +98,29 @@ def test_fhir_browse_and_detail(seeded) -> None:
     assert "Observation" in detail.text
 
 
+def test_results_list_names_both_channels_newest_first(seeded, pg_engine) -> None:
+    client, _ = seeded
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        payload = generate_astm_batch(1, seed=52, malformed_ratio=0.0)[0].payload
+        landing = land_message(
+            session,
+            channel="lis2a2",
+            source_system="SYNTH_LIS",
+            external_control_id="RES-ASTM",
+            payload=payload,
+        )
+        for record in parse_lis2a2(payload):
+            stage_result(session, landing.message.id, record)
+        gate_pending(session)
+        promote_passed(session)
+    page = client.get("/console/results")
+    assert page.status_code == 200
+    assert "hl7_mllp" in page.text
+    assert "lis2a2" in page.text
+    assert page.text.index("lis2a2") < page.text.index("hl7_mllp")
+
+
 def test_lineage_names_the_hl7_channel(seeded) -> None:
     client, result_id = seeded
     page = client.get(f"/console/results/{result_id}")

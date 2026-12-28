@@ -79,7 +79,19 @@ def findings_rows(
 
 
 def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
-    rows = session.execute(select(LabResult).limit(limit)).scalars().all()
+    """Newest-first, with the ingest channel.
+
+    An unordered LIMIT is a non-deterministic slice: with more rows than the cap,
+    a whole protocol can fall outside the window. Ordering by receipt makes the
+    page reproducible and puts the latest feed first.
+    """
+    stmt = (
+        select(LabResult, IngestMessage.channel, IngestMessage.received_at)
+        .join(StagedLabResult, LabResult.staged_result_id == StagedLabResult.id)
+        .join(IngestMessage, StagedLabResult.raw_message_id == IngestMessage.id)
+        .order_by(IngestMessage.received_at.desc(), LabResult.id)
+        .limit(limit)
+    )
     return [
         {
             "id": str(r.id),
@@ -88,8 +100,10 @@ def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
             "value": str(r.value_numeric if r.value_numeric is not None else r.value_text),
             "unit": r.unit_code,
             "status": r.result_status,
+            "channel": channel,
+            "received": received.isoformat() if received else "",
         }
-        for r in rows
+        for r, channel, received in session.execute(stmt).all()
     ]
 
 
