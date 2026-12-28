@@ -35,6 +35,17 @@ def _render(name: str, **context: object) -> str:
     return _templates.get_template(name).render(**base)
 
 
+def test_access_log_config_carries_timestamps_and_every_access_field() -> None:
+    from hios.web.__main__ import log_config
+
+    formatters = log_config()["formatters"]
+    assert "%(asctime)s" in formatters["access"]["fmt"]
+    assert "%(asctime)s" in formatters["default"]["fmt"]
+    for field in ("%(client_addr)s", "%(request_line)s", "%(status_code)s"):
+        assert field in formatters["access"]["fmt"]
+    assert formatters["access"]["datefmt"]
+
+
 def test_healthz_needs_no_database() -> None:
     with TestClient(create_app()) as client:
         assert client.get("/healthz").json() == {"status": "ok"}
