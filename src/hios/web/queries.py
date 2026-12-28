@@ -78,6 +78,23 @@ def findings_rows(
     ]
 
 
+def findings_facets(session: Session) -> dict[str, list[str]]:
+    """Distinct filter values present in dq.finding, for faceted selects.
+
+    Facets reflect what has actually fired. The full nine-rule catalogue is
+    documentation, linked from the page, so no rule literals are duplicated here.
+    """
+    return {
+        "rules": sorted(session.execute(select(DqaFinding.rule_code).distinct()).scalars().all()),
+        "dimensions": sorted(
+            session.execute(select(DqaFinding.dama_dimension).distinct()).scalars().all()
+        ),
+        "severities": sorted(
+            session.execute(select(DqaFinding.severity).distinct()).scalars().all()
+        ),
+    }
+
+
 def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
     """Newest-first, with the ingest channel.
 

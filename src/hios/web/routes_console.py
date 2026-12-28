@@ -158,10 +158,12 @@ def findings(
         return login_redirect(request)
     with session_scope(_factory(request)) as session:
         rows = queries.findings_rows(session, rule=rule, dimension=dimension, severity=severity)
+        facets = queries.findings_facets(session)
     return render(
         request,
         "console/findings.html",
         rows=rows,
+        facets=facets,
         rule=rule or "",
         dimension=dimension or "",
         severity=severity or "",

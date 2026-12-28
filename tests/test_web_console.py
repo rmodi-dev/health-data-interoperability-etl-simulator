@@ -98,6 +98,29 @@ def test_fhir_browse_and_detail(seeded) -> None:
     assert "Observation" in detail.text
 
 
+def test_findings_filters_are_faceted_selects(seeded, pg_engine) -> None:
+    client, _ = seeded
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        payload = _oru("FACET-1").replace("MRN-4242^^^SYNTH^MR", "^^^SYNTH^MR")
+        landing = land_message(
+            session,
+            channel="hl7_mllp",
+            source_system="SYNTH_LIS",
+            external_control_id="FACET-1",
+            payload=payload,
+        )
+        for record in parse_oru_r01(payload):
+            stage_result(session, landing.message.id, record)
+        gate_pending(session)
+    page = client.get("/console/findings")
+    assert page.status_code == 200
+    assert '<select name="rule">' in page.text
+    assert '<option value="DQ-01"' in page.text
+    assert '<option value="completeness"' in page.text
+    assert '<option value="error"' in page.text
+
+
 def test_fhir_detail_states_version_snapshot_and_profile_boundary(seeded) -> None:
     import re
 
