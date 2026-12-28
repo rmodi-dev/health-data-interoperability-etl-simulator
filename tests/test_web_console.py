@@ -121,7 +121,11 @@ def test_lineage_names_the_astm_channel(pg_engine) -> None:
         gate_pending(session)
         promote_passed(session)
         publish_core(session)
-        result_id = str(session.execute(select(LabResult.id)).scalar_one())
+        # One message carries 1-3 R records, so 1-3 core results. Take the first
+        # deterministically; the disposable database holds only this message's rows.
+        result_id = str(
+            session.execute(select(LabResult.id).order_by(LabResult.id).limit(1)).scalar_one()
+        )
         user = register_user(session, email="lineage@example.org", password="pw-l")
         _row, raw = create_session(session, user)
     with TestClient(create_app(session_factory=factory)) as client:
