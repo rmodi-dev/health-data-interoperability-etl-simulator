@@ -30,6 +30,17 @@ def _render(name: str, **context: object) -> str:
     return env.get_template(name).render(**base)
 
 
+def test_simulator_opts_into_swapping_error_fragments() -> None:
+    import json
+    import re
+
+    html = _render("console/simulator.html", max_count=500)
+    match = re.search(r"name=\"htmx-config\" content='([^']+)'", html)
+    assert match, "simulator must opt in, or a 422/502 panel is invisible"
+    entries = json.loads(match.group(1))["responseHandling"]
+    assert any(e["code"] == "[45].." and e["swap"] is True for e in entries)
+
+
 def test_findings_catalogue_link_opens_in_a_new_tab() -> None:
     html = _render("console/findings.html", rows=[], rule="", dimension="", severity="")
     assert "docs/dqa-rules.md" in html
