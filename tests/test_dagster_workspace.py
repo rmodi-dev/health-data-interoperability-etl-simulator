@@ -17,6 +17,15 @@ def test_workspace_loads_the_module_under_the_selector_location_name() -> None:
     assert module["location_name"] == WebSettings().dagster_location_name
 
 
+def test_dagster_up_detaches_both_and_down_stops_both() -> None:
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "nohup uv run dagster-daemon run -w workspace.yaml" in makefile
+    assert "nohup uv run dagster-webserver -w workspace.yaml" in makefile
+    down = makefile.split("dagster-down:")[1].split("\n\n")[0]
+    assert "daemon.pid" in down
+    assert "webserver.pid" in down
+
+
 def test_dagster_up_starts_daemon_and_webserver_from_the_shared_workspace() -> None:
     makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "dagster-daemon run -w workspace.yaml" in makefile
