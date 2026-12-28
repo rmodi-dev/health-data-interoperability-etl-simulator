@@ -184,7 +184,15 @@ def fhir_one(session: Session, rtype: str, logical_id: str) -> dict[str, object]
     )
     if row is None:
         return None
-    return {"type": row.resource_type, "logical_id": row.logical_id, "payload": row.payload}
+    return {
+        "type": row.resource_type,
+        "logical_id": row.logical_id,
+        "payload": row.payload,
+        "version": row.version_id,
+        "profile": row.profile_declared or "",
+        "sha256": row.payload_sha256,
+        "created": row.created_at.isoformat() if row.created_at else "",
+    }
 
 
 def messages_rows(session: Session, limit: int = 100) -> list[dict[str, object]]:

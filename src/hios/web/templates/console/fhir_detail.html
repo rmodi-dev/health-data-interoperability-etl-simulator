@@ -2,5 +2,10 @@
 {% block title %}{{ data.type }} · HIOS{% endblock %}
 {% block content %}
 <h1>{{ data.type }} {{ data.logical_id }}</h1>
+<p>
+  <span class="badge badge-info">version {{ data.version }}</span>
+  {% if data.profile %}<span class="badge">{{ data.profile }}</span>{% endif %}
+</p>
+<p class="hint">Snapshot {{ data.sha256[:12] }}… created {{ data.created }}. Snapshots are immutable: a correction publishes a new logical resource rather than overwriting this one. The declared profile is an AU Core-inspired subset of R4B, not an AU Core conformance claim.</p>
 <pre>{{ payload_json }}</pre>
 {% endblock %}

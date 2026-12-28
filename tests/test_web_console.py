@@ -98,6 +98,20 @@ def test_fhir_browse_and_detail(seeded) -> None:
     assert "Observation" in detail.text
 
 
+def test_fhir_detail_states_version_snapshot_and_profile_boundary(seeded) -> None:
+    import re
+
+    client, _ = seeded
+    browse = client.get("/console/fhir", params={"type": "Observation"})
+    match = re.search(r"/console/fhir/Observation/([0-9a-f-]+)", browse.text)
+    assert match
+    detail = client.get(f"/console/fhir/Observation/{match.group(1)}")
+    assert detail.status_code == 200
+    assert "version 1" in detail.text
+    assert "Snapshot" in detail.text
+    assert "not an AU Core conformance claim" in detail.text
+
+
 def test_results_list_names_the_patient_and_the_flag_column(seeded) -> None:
     client, _ = seeded
     page = client.get("/console/results")
