@@ -204,7 +204,9 @@ def _post(query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]
         return resp.json()
 
 
-def launch_feed_run(*, count: int, seed: int, malformed_ratio: float) -> dict[str, Any]:
+def launch_feed_run(
+    *, count: int, seed: int, malformed_ratio: float, protocol: str = "hl7"
+) -> dict[str, Any]:
     """Launch simulate_feed_job with the operator's parameters as op config."""
     settings = WebSettings()
     params = {
@@ -216,7 +218,12 @@ def launch_feed_run(*, count: int, seed: int, malformed_ratio: float) -> dict[st
         "runConfigData": {
             "ops": {
                 "simulate_feed": {
-                    "config": {"count": count, "seed": seed, "malformed_ratio": malformed_ratio}
+                    "config": {
+                        "count": count,
+                        "seed": seed,
+                        "malformed_ratio": malformed_ratio,
+                        "protocol": protocol,
+                    }
                 }
             }
         },

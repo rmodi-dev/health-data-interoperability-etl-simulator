@@ -62,6 +62,7 @@ def create_run(
     count: int = Form(10),
     seed: int = Form(42),
     malformed_ratio: float = Form(0.1),
+    protocol: str = Form("hl7"),
     csrf_token: str = Form(""),
 ):
     """Launch simulate_feed_job in Dagster; the fragment polls its progress."""
@@ -73,10 +74,14 @@ def create_run(
         problems.append(f"count: must be between 1 and {MAX_COUNT}.")
     if not 0.0 <= malformed_ratio <= 1.0:
         problems.append("malformed_ratio: must be between 0 and 1.")
+    if protocol not in {"hl7", "astm"}:
+        problems.append("protocol: choose hl7 or astm.")
     if problems:
         return _panel(request, error=" ".join(problems), status_code=422)
 
-    outcome = dagster.launch_feed_run(count=count, seed=seed, malformed_ratio=malformed_ratio)
+    outcome = dagster.launch_feed_run(
+        count=count, seed=seed, malformed_ratio=malformed_ratio, protocol=protocol
+    )
     if not outcome["ok"]:
         return _panel(request, error=outcome["error"], status_code=502)
     run_id = outcome["run_id"]
@@ -86,7 +91,7 @@ def create_run(
             session,
             user.id,
             "simulator_run",
-            f"count={count} seed={seed} run_id={run_id}",
+            f"count={count} seed={seed} protocol={protocol} run_id={run_id}",
         )
     return _panel(request, run_id=run_id, run=state["run"], poll=True)
 

@@ -104,6 +104,53 @@ def test_run_trigger_launches_dagster_run(op_client: TestClient) -> None:
     assert 'hx-trigger="every 2s"' in r.text
 
 
+def test_simulator_offers_both_protocols_and_forwards_the_choice(
+    op_client: TestClient, monkeypatch
+) -> None:
+    page = op_client.get("/console/simulator")
+    assert '<select name="protocol">' in page.text
+    assert '<option value="astm"' in page.text
+    seen: dict = {}
+
+    def _capture(**kw):
+        seen.update(kw)
+        return {"ok": True, "run_id": RID, "status": "QUEUED", "error": None}
+
+    monkeypatch.setattr(dagster, "launch_feed_run", _capture)
+    r = op_client.post(
+        "/console/runs",
+        data={
+            "count": 2,
+            "protocol": "astm",
+            "csrf_token": op_client.cookies["hios_csrf"],
+        },
+    )
+    assert r.status_code == 200
+    assert seen["protocol"] == "astm"
+
+
+def test_run_config_carries_the_protocol(monkeypatch) -> None:
+    sent: dict = {}
+
+    def _post(query, variables=None):
+        sent.update(variables or {})
+        return {
+            "data": {
+                "launchRun": {
+                    "__typename": "LaunchRunSuccess",
+                    "run": {"runId": RID, "status": "QUEUED"},
+                }
+            }
+        }
+
+    monkeypatch.setattr(dagster, "_post", _post)
+    out = dagster.launch_feed_run(count=2, seed=7, malformed_ratio=0.0, protocol="astm")
+    assert out["ok"] is True
+    config = sent["params"]["runConfigData"]["ops"]["simulate_feed"]["config"]
+    assert config["protocol"] == "astm"
+    assert config["count"] == 2
+
+
 def test_run_trigger_degraded_when_dagster_down(op_client: TestClient, monkeypatch) -> None:
     monkeypatch.setattr(
         dagster,
