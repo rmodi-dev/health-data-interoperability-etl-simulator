@@ -98,6 +98,25 @@ def test_fhir_browse_and_detail(seeded) -> None:
     assert "Observation" in detail.text
 
 
+def test_run_protocols_maps_only_audited_simulator_launches(seeded, pg_engine) -> None:
+    from hios.auth.service import record_audit
+    from hios.web.queries import run_protocols
+
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        record_audit(
+            session,
+            None,
+            "simulator_run",
+            "count=2 seed=7 protocol=astm run_id=aaaa1111-2222-3333-4444-555566667777",
+        )
+        record_audit(session, None, "simulator_run", "count=2 seed=7 run_id=bbbb1111")
+    with session_scope(factory) as session:
+        found = run_protocols(session)
+    assert found["aaaa1111-2222-3333-4444-555566667777"] == "astm"
+    assert "bbbb1111" not in found
+
+
 def test_findings_filters_are_faceted_selects(seeded, pg_engine) -> None:
     client, _ = seeded
     factory = build_session_factory(pg_engine)

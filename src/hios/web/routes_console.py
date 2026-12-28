@@ -124,7 +124,12 @@ def health_status(request: Request):
 def runs(request: Request):
     if not _signed_in(request):
         return login_redirect(request)
-    return render(request, "console/runs.html", **fetch_runs())
+    history = fetch_runs()
+    with session_scope(_factory(request)) as session:
+        protocols = queries.run_protocols(session)
+    for run in history["runs"]:
+        run["channel"] = protocols.get(run["run_id"], "—")
+    return render(request, "console/runs.html", **history)
 
 
 @router.get("/runs/{run_id}")

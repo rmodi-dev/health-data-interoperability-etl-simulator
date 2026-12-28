@@ -7,6 +7,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hios.auth.models import AuditLog
 from hios.db.models import (
     DqaFinding,
     FhirResource,
@@ -76,6 +77,32 @@ def findings_rows(
         }
         for r in rows
     ]
+
+
+def run_protocols(session: Session) -> dict[str, str]:
+    """Map simulator run ids to the protocol they were launched with.
+
+    Reads the console's own audit trail rather than Dagster run tags: the launch
+    is audited with protocol= and run_id=, so attribution needs no schema guess.
+    Runs with no such row (older launches, asset jobs) are simply absent.
+    """
+    rows = (
+        session.execute(select(AuditLog.detail).where(AuditLog.action == "simulator_run"))
+        .scalars()
+        .all()
+    )
+    found: dict[str, str] = {}
+    for detail in rows:
+        parts: dict[str, str] = {}
+        for token in (detail or "").split():
+            key, sep, value = token.partition("=")
+            if sep:
+                parts[key] = value
+        run_id = parts.get("run_id")
+        protocol = parts.get("protocol")
+        if run_id and protocol:
+            found[run_id] = protocol
+    return found
 
 
 def findings_facets(session: Session) -> dict[str, list[str]]:
