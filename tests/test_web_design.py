@@ -30,6 +30,27 @@ def _render(name: str, **context: object) -> str:
     return env.get_template(name).render(**base)
 
 
+def test_refresh_result_scopes_counts_to_this_run() -> None:
+    zero = _render(
+        "console/refresh_result.html",
+        error=None,
+        gated={"gated": 0, "passed": 0, "quarantined": 0, "findings": 0},
+        curated={"created": 0},
+        published={"created": 0},
+    )
+    assert "This run:" in zero
+    assert "Nothing was pending" in zero
+    busy = _render(
+        "console/refresh_result.html",
+        error=None,
+        gated={"gated": 3, "passed": 3, "quarantined": 0, "findings": 0},
+        curated={"created": 3},
+        published={"created": 3},
+    )
+    assert "promoted=3" in busy
+    assert "Nothing was pending" not in busy
+
+
 def test_simulator_opts_into_swapping_error_fragments() -> None:
     import json
     import re

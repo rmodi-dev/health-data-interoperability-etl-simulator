@@ -1,3 +1,4 @@
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% else %}
-<p>gated={{ gated.gated }} passed={{ gated.passed }} quarantined={{ gated.quarantined }}; promoted={{ curated.created }}; published={{ published.created }}.</p>
+<p>This run: gated={{ gated.gated }} passed={{ gated.passed }} quarantined={{ gated.quarantined }}; promoted={{ curated.created }}; published={{ published.created }}.</p>
+{% if gated.gated == 0 and curated.created == 0 and published.created == 0 %}<p class="hint">Nothing was pending — every staged row was already gated, promoted and published on an earlier run. Send a new batch first to see this move.</p>{% endif %}
 {% endif %}
