@@ -98,6 +98,15 @@ def test_fhir_browse_and_detail(seeded) -> None:
     assert "Observation" in detail.text
 
 
+def test_results_list_names_the_patient_and_the_flag_column(seeded) -> None:
+    client, _ = seeded
+    page = client.get("/console/results")
+    assert page.status_code == 200
+    assert "<th>Patient</th>" in page.text
+    assert "<th>Flag</th>" in page.text
+    assert "MRN-4242" in page.text
+
+
 def test_results_list_names_both_channels_newest_first(seeded, pg_engine) -> None:
     client, _ = seeded
     factory = build_session_factory(pg_engine)

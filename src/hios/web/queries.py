@@ -86,9 +86,15 @@ def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
     page reproducible and puts the latest feed first.
     """
     stmt = (
-        select(LabResult, IngestMessage.channel, IngestMessage.received_at)
+        select(
+            LabResult,
+            IngestMessage.channel,
+            IngestMessage.received_at,
+            Patient.identifier_value,
+        )
         .join(StagedLabResult, LabResult.staged_result_id == StagedLabResult.id)
         .join(IngestMessage, StagedLabResult.raw_message_id == IngestMessage.id)
+        .join(Patient, LabResult.patient_id == Patient.id)
         .order_by(IngestMessage.received_at.desc(), LabResult.id)
         .limit(limit)
     )
@@ -102,8 +108,10 @@ def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
             "status": r.result_status,
             "channel": channel,
             "received": received.isoformat() if received else "",
+            "patient": patient,
+            "flag": r.abnormal_flag or "",
         }
-        for r, channel, received in session.execute(stmt).all()
+        for r, channel, received, patient in session.execute(stmt).all()
     ]
 
 
