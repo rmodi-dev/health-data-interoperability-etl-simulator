@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Result lineage</h1>
 <section><h2>raw</h2>
-  {% if data.raw %}<p>{{ data.raw.control_id }} · {{ data.raw.status }} · sha {{ data.raw.sha256[:12] }}…</p>{% else %}<p>absent</p>{% endif %}
+  {% if data.raw %}<p>{{ data.raw.channel }} · {{ data.raw.control_id }} · {{ data.raw.status }} · sha {{ data.raw.sha256[:12] }}…</p>{% else %}<p>absent</p>{% endif %}
 </section>
 <section><h2>stg</h2>
   {% if data.staged %}<p>{{ data.staged.locator }} · {{ data.staged.disposition }}</p>{% else %}<p>absent</p>{% endif %}

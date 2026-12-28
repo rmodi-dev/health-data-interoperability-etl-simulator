@@ -123,6 +123,7 @@ def lineage(session: Session, result_id: uuid.UUID) -> dict[str, object] | None:
         else None,
         "raw": {
             "id": str(raw.id),
+            "channel": raw.channel,
             "control_id": raw.external_control_id,
             "sha256": raw.payload_sha256,
             "status": raw.ingest_status,

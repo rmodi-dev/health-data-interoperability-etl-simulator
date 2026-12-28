@@ -13,6 +13,7 @@ from hios.db.repository import land_message, stage_result
 from hios.db.session import build_session_factory, session_scope
 from hios.dq.gate import gate_pending
 from hios.fhir.r4b import publish_core
+from hios.ingest.astm import parse_lis2a2
 from hios.ingest.hl7 import parse_oru_r01
 from hios.simulator.generator import generate_astm_batch
 from hios.web.app import create_app
@@ -95,6 +96,39 @@ def test_fhir_browse_and_detail(seeded) -> None:
     detail = client.get(f"/console/fhir/Observation/{m.group(1)}")
     assert detail.status_code == 200
     assert "Observation" in detail.text
+
+
+def test_lineage_names_the_hl7_channel(seeded) -> None:
+    client, result_id = seeded
+    page = client.get(f"/console/results/{result_id}")
+    assert page.status_code == 200
+    assert "hl7_mllp" in page.text
+
+
+def test_lineage_names_the_astm_channel(pg_engine) -> None:
+    factory = build_session_factory(pg_engine)
+    with session_scope(factory) as session:
+        payload = generate_astm_batch(1, seed=41, malformed_ratio=0.0)[0].payload
+        landing = land_message(
+            session,
+            channel="lis2a2",
+            source_system="SYNTH_LIS",
+            external_control_id="LIN-ASTM",
+            payload=payload,
+        )
+        for record in parse_lis2a2(payload):
+            stage_result(session, landing.message.id, record)
+        gate_pending(session)
+        promote_passed(session)
+        publish_core(session)
+        result_id = str(session.execute(select(LabResult.id)).scalar_one())
+        user = register_user(session, email="lineage@example.org", password="pw-l")
+        _row, raw = create_session(session, user)
+    with TestClient(create_app(session_factory=factory)) as client:
+        client.cookies.set("hios_session", raw)
+        page = client.get(f"/console/results/{result_id}")
+    assert page.status_code == 200
+    assert "lis2a2" in page.text
 
 
 def test_lineage_404_for_unknown(seeded) -> None:
