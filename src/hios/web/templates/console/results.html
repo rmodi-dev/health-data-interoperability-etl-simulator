@@ -5,10 +5,10 @@
 <p class="hint">Newest first, up to 50 rows. Channel names the wire protocol the result arrived on. Flag is the abnormality code: L/H outside the reference range, LL/HH outside the critical range.</p>
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Received</th><th>Channel</th><th>Patient</th><th>Test</th><th>Value</th><th>Flag</th><th>Status</th><th>Lineage</th></tr></thead>
+    <thead><tr><th>Received</th><th>Channel</th><th>Patient</th><th>Test</th><th>Value</th><th>Range</th><th>Flag</th><th>Status</th><th>Lineage</th></tr></thead>
     <tbody>
       {% for r in rows %}
-      <tr><td>{{ r.received }}</td><td>{{ r.channel }}</td><td>{{ r.patient }}</td><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td>{% if r.flag in ["LL", "HH"] %}<span class="badge badge-error">{{ r.flag }}</span>{% elif r.flag in ["L", "H"] %}<span class="badge badge-warning">{{ r.flag }}</span>{% else %}{{ r.flag }}{% endif %}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
+      <tr><td>{{ r.received }}</td><td>{{ r.channel }}</td><td>{{ r.patient }}</td><td>{{ r.test_code }} {{ r.test_display }}</td><td>{{ r.value }} {{ r.unit }}</td><td>{{ r.reference or "—" }}</td><td>{% if r.flag in ["LL", "HH"] %}<span class="badge badge-error">{{ r.flag }}</span>{% elif r.flag in ["L", "H"] %}<span class="badge badge-warning">{{ r.flag }}</span>{% else %}{{ r.flag }}{% endif %}</td><td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span></td><td><a href="/console/results/{{ r.id }}">view</a></td></tr>
       {% endfor %}
     </tbody>
   </table>

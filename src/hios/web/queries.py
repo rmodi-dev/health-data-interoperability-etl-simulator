@@ -122,6 +122,17 @@ def findings_facets(session: Session) -> dict[str, list[str]]:
     }
 
 
+def _range_text(low: object, high: object) -> str:
+    """Reference interval without trailing zeros; empty when either bound is absent.
+
+    A range is an interval, not a measurement, so Numeric(18,6) padding is noise
+    here. :f keeps the normalised Decimal out of exponent form.
+    """
+    if low is None or high is None:
+        return ""
+    return f"{low.normalize():f}–{high.normalize():f}"  # type: ignore[attr-defined]
+
+
 def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
     """Newest-first, with the ingest channel.
 
@@ -154,6 +165,7 @@ def results_rows(session: Session, limit: int = 50) -> list[dict[str, object]]:
             "received": received.isoformat() if received else "",
             "patient": patient,
             "flag": r.abnormal_flag or "",
+            "reference": _range_text(r.reference_low, r.reference_high),
         }
         for r, channel, received, patient in session.execute(stmt).all()
     ]

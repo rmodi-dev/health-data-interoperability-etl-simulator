@@ -154,6 +154,15 @@ def test_fhir_detail_states_version_snapshot_and_profile_boundary(seeded) -> Non
     assert "not an AU Core conformance claim" in detail.text
 
 
+def test_results_list_shows_the_reference_range_without_padding(seeded) -> None:
+    client, _ = seeded
+    page = client.get("/console/results")
+    assert page.status_code == 200
+    assert "<th>Range</th>" in page.text
+    assert "12–16" in page.text
+    assert "12.000000–16.000000" not in page.text
+
+
 def test_results_list_names_the_patient_and_the_flag_column(seeded) -> None:
     client, _ = seeded
     page = client.get("/console/results")
