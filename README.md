@@ -29,7 +29,7 @@ Claims here are backed by a test or a captured artifact — never by assertion.
 | A backup restored a destroyed volume with identical row counts | drill transcript |
 | A fresh clone reproduces the suite; the wheel ships its templates and golden corpus | clean-clone transcript; `make dist-check` |
 
-At `v0.1.0` the suite stood at **347 tests** (226 unit, 121 integration). After the hardening series — FHIR schema correctness, parser hardening, DQA depth, ASTM parity, the golden replay and console degradation — the suite stands at **473 tests**, green on Windows, on the lab VM and in CI. CI also builds the runtime image and checks the Python inside it against `requires-python`. Per-stage commits, runs and artifacts are in the evidence ledger.
+At `v0.1.0` the suite stood at **347 tests** (226 unit, 121 integration). After the hardening series — FHIR schema correctness, parser hardening, DQA depth, ASTM parity, the golden replay, console degradation and the coverage close-out — the suite stands at **496 tests**, green on Windows, on the lab VM and in CI. CI also builds the runtime image and checks the Python inside it against `requires-python`. Per-stage commits, runs and artifacts are in the evidence ledger.
 
 ## Data flow
 

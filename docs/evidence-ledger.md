@@ -106,7 +106,7 @@ Two README corrections followed the tag rather than a re-tag: the badge block wa
 
 ## Hardening series (after v0.1.0)
 
-Suite grew from 347 to **495 tests**, green on Windows, on the lab VM and in CI. The VM total is the observed figure; no unit/integration split is claimed for it.
+Suite grew from 347 to **496 tests**, green on Windows, on the lab VM and in CI. The VM total is the observed figure; no unit/integration split is claimed for it.
 
 ### Quality depth and parser alignment
 
