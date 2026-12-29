@@ -106,7 +106,7 @@ Two README corrections followed the tag rather than a re-tag: the badge block wa
 
 ## Hardening series (after v0.1.0)
 
-Suite grew from 347 to **473 tests**, green on Windows, on the lab VM and in CI. The VM total is the observed figure; no unit/integration split is claimed for it.
+Suite grew from 347 to **495 tests**, green on Windows, on the lab VM and in CI. The VM total is the observed figure; no unit/integration split is claimed for it.
 
 ### Quality depth and parser alignment
 
@@ -170,7 +170,57 @@ Three gates went red during this series, all from the delivery side rather than 
 
 The standing correction is to enumerate a shared surface's consumers before editing it, and to assert on markup structure rather than substrings or positions. A fourth defect was the implementation's: only `TimeoutError` was handled, so a stopped container's `ConnectionRefusedError` escaped as a 500. `TimeoutError` subclasses `OSError`, so clause order matters.
 
+### Console review and operator surfaces (continuation)
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `4c119a83` | #185 (API) | This ledger's hardening section; doc index rule count corrected |
+| `824595ef` | #187 (API) | **Failed.** Lineage names the ingest channel; the test assumed one core result |
+| `07b0f33d` | #188 (API) | First core result taken deterministically; one message carries 1–3 R records |
+| `63379035` | #190 (API) | Curated results ordered newest-first; channel column |
+| `26977f97` | #191 (API) | Patient and abnormality flag on curated results |
+| `d6db8a26` | #192 (API) | FHIR detail states version, snapshot and the profile boundary |
+| `7aa37c8b` | #193 (API) | Findings filters faceted from values present |
+| `743e5855` | #194 (API) | The DQA catalogue link opens in a new tab |
+| `3f7bb443` | #195 (API) | The simulator can send either protocol; op host/port from Settings |
+| `d195b2f3` | #196 (API) | Simulator error fragments swapped, so a refusal is visible |
+| `4b20201` | #200 (API) | Refresh result scoped to this run; an idle re-run explained |
+| `58d15d4a` | #206 (API) | Reference range on curated results, without Numeric padding |
+
+An unordered `LIMIT` was the substantive defect behind the missing channel: with more rows than the cap, a whole protocol could fall outside the window. Ordering by receipt made the page reproducible.
+
+### Detached orchestration and legible logs
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `be1377c` | #197 (API) | Webserver detached; `dagster-down` stops both |
+| `6a2bf681` | #198 (API) | `setsid` + process-group signal, so the dagster children actually stop |
+| `358bcbfa` | #199 (API) | Access log timestamped in UTC, every access field retained |
+| `c6b8258` | — | Not captured in this session's verification; identifiable in the history as the parent of `03039411` |
+
+`echo $!` records the `uv run` wrapper, not the dagster child. Killing the wrapper left four processes alive while the target printed "stopped". `setsid` makes each a group leader; `kill -TERM -- -PID` reaches the tree. Verified on the VM: a full up/down cycle leaves `ps aux | grep -c '[d]agster'` at **0**. The four survivors seen first were pre-`setsid` orphans, not a failure of the new code.
+
+### Coverage gaps closed
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `03039411` | #203 (API) | Both clients' read expiry, against a silent peer that then closes |
+| `72d220fd` | #205 (API) | The feed op's protocol branch, invoked in-process |
+| `98b86755` | #204 (API) | Every CI job time-bounded |
+
+### Incident: a test hung the suite and a CI run (2026-12-29)
+
+The first read-expiry test used a handler that never closed its writer. `writer.wait_closed()` waits for `connection_lost`, which needs the far end to close, so the client's **teardown** blocked — not the read. The read timeout fired correctly.
+
+Run **#201** (`236e1b5d`) was cancelled by hand after **49 m 55 s**; the VM suite was interrupted at 51 passed after 27 m. Fixed at `03039411`: the peer stays silent long enough for the read to expire, then closes; an outer bound plus an elapsed-time assertion turns any future hang into a failure in seconds rather than a spurious pass.
+
+The run is left **cancelled and on the record**. Re-running it would execute the same hanging commit; deleting it would remove the only artefact of the defect.
+
+**The guard that should have shipped first:** no job declared `timeout-minutes`, so GitHub's 360-minute default applied — a single hanging test could consume six hours. Every job is now bounded (15/10/5) and a unit test pins it. This is the same sequencing lesson as the PostgreSQL incident below: a guard added reactively leaves a window.
+
 ### Not captured in this series
 
-- The clients' read-timeout expiry has no automated test. The route's handling of both `TimeoutError` and `OSError` is covered deterministically; exercising the expiry itself needs a hung-server test, which is not yet written.
+- Run #202 (`c6b8258`) was not verified from the API in this session; its commit and CI status remain in the Actions history.
 - The upload page's badge and prose edits made locally between commits are not individually enumerated here; the pushed commits above are the record.
+- The `—` shown for a result with no reference range had no such row to observe on the VM. It is covered deterministically instead, by a unit test on the range formatter's absent-bound branch.
+- No benchmark, uptime or throughput figure exists anywhere in this repository.

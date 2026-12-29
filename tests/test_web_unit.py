@@ -35,6 +35,18 @@ def _render(name: str, **context: object) -> str:
     return _templates.get_template(name).render(**base)
 
 
+def test_reference_range_is_empty_when_either_bound_is_absent() -> None:
+    """The dash branch had no range-less row to observe on the VM."""
+    from decimal import Decimal
+
+    from hios.web.queries import _range_text
+
+    assert _range_text(None, None) == ""
+    assert _range_text(Decimal("12.000000"), None) == ""
+    assert _range_text(None, Decimal("16.000000")) == ""
+    assert _range_text(Decimal("12.000000"), Decimal("16.000000")) == "12–16"
+
+
 def test_access_log_config_carries_timestamps_and_every_access_field() -> None:
     from hios.web.__main__ import log_config
 
