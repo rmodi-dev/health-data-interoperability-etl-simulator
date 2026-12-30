@@ -196,7 +196,6 @@ An unordered `LIMIT` was the substantive defect behind the missing channel: with
 | `be1377c` | #197 (API) | Webserver detached; `dagster-down` stops both |
 | `6a2bf681` | #198 (API) | `setsid` + process-group signal, so the dagster children actually stop |
 | `358bcbfa` | #199 (API) | Access log timestamped in UTC, every access field retained |
-| `c6b8258` | — | Not captured in this session's verification; identifiable in the history as the parent of `03039411` |
 
 `echo $!` records the `uv run` wrapper, not the dagster child. Killing the wrapper left four processes alive while the target printed "stopped". `setsid` makes each a group leader; `kill -TERM -- -PID` reaches the tree. Verified on the VM: a full up/down cycle leaves `ps aux | grep -c '[d]agster'` at **0**. The four survivors seen first were pre-`setsid` orphans, not a failure of the new code.
 
@@ -212,7 +211,15 @@ An unordered `LIMIT` was the substantive defect behind the missing channel: with
 
 The first read-expiry test used a handler that never closed its writer. `writer.wait_closed()` waits for `connection_lost`, which needs the far end to close, so the client's **teardown** blocked — not the read. The read timeout fired correctly.
 
-Run **#201** (`236e1b5d`) was cancelled by hand after **49 m 55 s**; the VM suite was interrupted at 51 passed after 27 m. Fixed at `03039411`: the peer stays silent long enough for the read to expire, then closes; an outer bound plus an elapsed-time assertion turns any future hang into a failure in seconds rather than a spurious pass.
+Run **#201** (`236e1b5d`) was cancelled by hand after **49 m 55 s**; the VM suite was interrupted at 51 passed after 27 m.
+
+The suite was unblocked first, then the test was corrected — three commits, not two:
+
+| Commit | CI run | Scope |
+| --- | --- | --- |
+| `236e1b5d` | #201 (API) | **Cancelled.** Read-expiry test peer never closed |
+| `c6b8258` | #202 (API) | Revert: the hanging test removed, suite green again |
+| `03039411` | #203 (API) | Corrected test re-added: the peer stays silent long enough for the read to expire, then closes; an outer bound plus an elapsed-time assertion turns any future hang into a failure in seconds rather than a spurious pass |
 
 The run is left **cancelled and on the record**. Re-running it would execute the same hanging commit; deleting it would remove the only artefact of the defect.
 
@@ -220,7 +227,6 @@ The run is left **cancelled and on the record**. Re-running it would execute the
 
 ### Not captured in this series
 
-- Run #202 (`c6b8258`) was not verified from the API in this session; its commit and CI status remain in the Actions history.
 - The upload page's badge and prose edits made locally between commits are not individually enumerated here; the pushed commits above are the record.
 - The `—` shown for a result with no reference range had no such row to observe on the VM. It is covered deterministically instead, by a unit test on the range formatter's absent-bound branch.
 - No benchmark, uptime or throughput figure exists anywhere in this repository.
